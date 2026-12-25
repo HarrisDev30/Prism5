@@ -234,7 +234,7 @@ static int32_t default_dmem_alloc(void     *ctx,
     static const int              k_types_scan[3] = { 12, 12, 0 };
     static const int              k_types_ib[3]   = { 0, 0, 12 };
     const int                    *k_types         =
-        (bytes == (uint64_t)OPTI_FLIP_VO_SUBMIT_BYTES && align == UINT64_C(0x10000))
+        (align == UINT64_C(0x10000))
             ? k_types_ib
             : k_types_scan;
     const size_t                  k_aligns[3] = {
@@ -1624,14 +1624,24 @@ static int pacer_ensure_vo_submit_bufs(OptiFlipPacer *p) {
     if (want < (uint64_t)OPTI_FLIP_VO_SUBMIT_BYTES) {
         want = (uint64_t)OPTI_FLIP_VO_SUBMIT_BYTES;
     }
-    if (__atomic_load_n(&p->vo_submit_ready, __ATOMIC_ACQUIRE)) {
-        return (p->vo_submit_bytes >= want) ? 1 : 0;
+    if (__atomic_load_n(&p->vo_submit_ready, __ATOMIC_ACQUIRE) &&
+        (uint64_t)p->vo_submit_bytes >= want) {
+        return 1;
     }
     pacer_reg_lock(p);
     if (__atomic_load_n(&p->vo_submit_ready, __ATOMIC_ACQUIRE)) {
-        const int ok = (p->vo_submit_bytes >= want) ? 1 : 0;
-        pacer_reg_unlock(p);
-        return ok;
+        if ((uint64_t)p->vo_submit_bytes >= want) {
+            pacer_reg_unlock(p);
+            return 1;
+        }
+        /* Existing staging slots are too small (e.g. switched from FSR 3.1 to LSFG 4):
+         * drain GPU and release old slots before allocating larger ones. */
+        __atomic_store_n(&p->vo_submit_ready, 0u, __ATOMIC_SEQ_CST);
+        if (!opti_flip_pacer_drain_gpu(p, 0u)) {
+            pacer_reg_unlock(p);
+            return 0;
+        }
+        pacer_free_vo_submit_bufs_locked(p);
     }
     for (i = 0u; i < OPTI_FLIP_VO_SUBMIT_SLOTS; ++i) {
         int64_t phys = -1;
@@ -5446,10 +5456,7 @@ uint64_t opti_flip_pacer_on_agc_set_flip(OptiFlipPacer *p,
                                              cb_ok && room_chk >= 16u &&
                                              p->ops.dmem_alloc != NULL &&
                                              (size_t)(min_w + 17u) * sizeof(uint32_t) <=
-                                                 (size_t)stage_need &&
-                                             (p->vo_submit_ready == 0u ||
-                                              (size_t)(min_w + 17u) * sizeof(uint32_t) <=
-                                                  (size_t)p->vo_submit_bytes))
+                                                 (size_t)stage_need)
                                                 ? 1
                                                 : 0;
                 uint8_t        st_app     = __atomic_load_n(&p->rt_append_state, __ATOMIC_ACQUIRE);
@@ -5540,7 +5547,9 @@ uint64_t opti_flip_pacer_on_agc_set_flip(OptiFlipPacer *p,
                 }
 
                 if (can_append && st_app == 2u) {
-                    if (!__atomic_load_n(&p->vo_submit_ready, __ATOMIC_ACQUIRE)) {
+                    const uint32_t ready_now = __atomic_load_n(&p->vo_submit_ready, __ATOMIC_ACQUIRE);
+                    const uint64_t bytes_now = (uint64_t)p->vo_submit_bytes;
+                    if (!ready_now || (uint64_t)(min_w + 17u) * sizeof(uint32_t) > bytes_now) {
                         __atomic_store_n(&p->rt_append_need_bufs, 1u, __ATOMIC_RELEASE);
                         __atomic_store_n(&p->fg_presenting_active, 0u, __ATOMIC_RELEASE);
                         p->consec_no_gen_flips = 0u;
