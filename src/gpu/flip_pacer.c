@@ -3060,6 +3060,11 @@ int opti_flip_pacer_step_worker(OptiFlipPacer *p) {
         !__atomic_load_n(&p->paused, __ATOMIC_ACQUIRE) &&
         __atomic_exchange_n(&p->rt_append_need_bufs, 0u, __ATOMIC_ACQ_REL) != 0u) {
         if (!pacer_ensure_vo_submit_bufs(p)) {
+            opti_core_logf((uint8_t)OPTI_LOG_WARN, "pacer",
+                           "rt_append vo_submit_bufs failed (need=%llu ready=%u bytes=%u)",
+                           (unsigned long long)pacer_vo_submit_need_bytes(p),
+                           (unsigned)__atomic_load_n(&p->vo_submit_ready, __ATOMIC_ACQUIRE),
+                           (unsigned)p->vo_submit_bytes);
             __atomic_store_n(&p->rt_append_state, 3u, __ATOMIC_RELEASE);
             __atomic_store_n(&p->rt_append_active, 0u, __ATOMIC_RELEASE);
         }
@@ -6952,6 +6957,9 @@ int opti_flip_pacer_on_submit_dcb_rt(void     *user,
             }
             break;
         }
+        opti_core_logf((uint8_t)OPTI_LOG_WARN, "pacer",
+                       "rt_append submit failed: dcb_va=0x%llx words=%u",
+                       (unsigned long long)dcb_va, (unsigned)dcb_words);
         __atomic_store_n(&p->rt_append_match_va, 0u, __ATOMIC_RELEASE);
         __atomic_store_n(&p->rt_append_state, 3u, __ATOMIC_RELEASE);
         __atomic_store_n(&p->rt_append_active, 0u, __ATOMIC_RELEASE);
