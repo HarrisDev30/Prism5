@@ -253,6 +253,20 @@
           <label class="toggle"><input type="checkbox" id="cfg-drs-override"><span>DRS Override</span></label>
           <span class="mono small dim" id="drs-live-label">Not active on current game</span>
         </div>
+        <div class="mt-sm">
+          <div class="row-between">
+            <span class="small dim">Target Render Resolution</span>
+            <span class="mono small dim" id="res-output-label"></span>
+          </div>
+          <div class="seg-row mt-xs" id="res-preset-choices">
+            <button type="button" class="btn btn-ghost btn-xs" data-res-h="0">Native</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-res-h="1440">1440p</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-res-h="1080">1080p</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-res-h="900">900p</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-res-h="720">720p</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-res-h="540">540p</button>
+          </div>
+        </div>
         <div class="slider-field">
           <div class="row-between">
             <label for="cfg-render-scale">ScreenPercentage (33%&ndash;100%)</label>

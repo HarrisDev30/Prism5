@@ -42,7 +42,8 @@ typedef enum OptiPatchCategory {
     OPTI_PATCH_CAT_MEM_DIET  = 1, /* -1 GiB Direct Memory diet site */
     OPTI_PATCH_CAT_PSSR_CTRL = 2, /* PSSR enable/disable/scale patch */
     OPTI_PATCH_CAT_STABILITY = 3, /* Close-game fix / rest-mode / safety fix */
-    OPTI_PATCH_CAT_FPS       = 4  /* Frame-cap / DRS unlock patch */
+    OPTI_PATCH_CAT_FPS       = 4, /* Frame-cap / DRS unlock patch */
+    OPTI_PATCH_CAT_RES_SCALE = 5  /* Internal render resolution / viewport patch */
 } OptiPatchCategory;
 
 typedef struct OptiBytePatch {

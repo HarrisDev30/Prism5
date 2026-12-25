@@ -2633,6 +2633,23 @@
       setDirty(true);
     });
 
+    on("res-preset-choices", "click", function (e) {
+      var btn = closestAttr(e.target, "data-res-h");
+      if (!btn || btn.disabled) return;
+      var targetH = Number(btn.getAttribute("data-res-h"));
+      var outH = (state.config && state.config.output_height) ? Number(state.config.output_height) : 2160;
+      if (outH <= 0) outH = 2160;
+      var pct = targetH <= 0 ? 100 : Math.round((targetH / outH) * 100);
+      if (pct < 33) pct = 33;
+      if (pct > 100) pct = 100;
+      state.drsFixedMode = true;
+      if ($("cfg-render-scale")) $("cfg-render-scale").value = pct;
+      if ($("cfg-drs-override")) $("cfg-drs-override").checked = true;
+      setActiveButtons("res-preset-choices", "data-res-h", String(targetH));
+      updateSliderLabels();
+      setDirty(true);
+    });
+
     var sliders = [
       "cfg-drs-min", "cfg-drs-max", "cfg-render-scale",
       "cfg-rcas-sharp", "cfg-split-compare",
