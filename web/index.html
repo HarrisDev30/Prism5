@@ -243,16 +243,12 @@
     </details>
 
     <!-- 3. DYNAMIC RESOLUTION (AUTO-HIDDEN UNLESS GAME HAS LIVE DRS) -->
-    <details class="acc hidden" id="acc-drs">
+    <details class="acc" id="acc-resolution">
       <summary>
-        <span class="acc-left"><span class="acc-title">Dynamic Resolution (DRS)</span></span>
-        <span class="acc-meta mono" id="sum-drs">Off</span>
+        <span class="acc-left"><span class="acc-title">Render Resolution</span></span>
+        <span class="acc-meta mono" id="sum-res">Native</span>
       </summary>
       <div class="acc-body">
-        <div class="row-between mt-sm">
-          <label class="toggle"><input type="checkbox" id="cfg-drs-override"><span>DRS Override</span></label>
-          <span class="mono small dim" id="drs-live-label">Not active on current game</span>
-        </div>
         <div class="mt-sm">
           <div class="row-between">
             <span class="small dim">Target Render Resolution</span>
@@ -266,6 +262,19 @@
             <button type="button" class="btn btn-ghost btn-xs" data-res-h="720">720p</button>
             <button type="button" class="btn btn-ghost btn-xs" data-res-h="540">540p</button>
           </div>
+        </div>
+      </div>
+    </details>
+
+    <details class="acc hidden" id="acc-drs">
+      <summary>
+        <span class="acc-left"><span class="acc-title">Dynamic Resolution (DRS)</span></span>
+        <span class="acc-meta mono" id="sum-drs">Off</span>
+      </summary>
+      <div class="acc-body">
+        <div class="row-between mt-sm">
+          <label class="toggle"><input type="checkbox" id="cfg-drs-override"><span>DRS Override</span></label>
+          <span class="mono small dim" id="drs-live-label">Not active on current game</span>
         </div>
         <div class="slider-field">
           <div class="row-between">
