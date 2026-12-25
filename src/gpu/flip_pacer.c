@@ -1584,7 +1584,9 @@ static void pacer_reset_rt_append(OptiFlipPacer *p) {
 
 static uint64_t pacer_vo_submit_need_bytes(const OptiFlipPacer *p) {
     if (p && __atomic_load_n(&p->swap_fg_built_mode, __ATOMIC_ACQUIRE) == (uint32_t)OPTI_FG_LSFG) {
-        return (uint64_t)(OPTI_FLIP_LSFG_MAX_WORDS + 17u) * sizeof(uint32_t);
+        const uint64_t raw = (uint64_t)(OPTI_FLIP_LSFG_MAX_WORDS + 17u) * sizeof(uint32_t);
+        /* Direct Memory allocations must be page-aligned (64 KiB). */
+        return (raw + UINT64_C(0xFFFF)) & ~UINT64_C(0xFFFF);
     }
     return (uint64_t)OPTI_FLIP_VO_SUBMIT_BYTES;
 }
