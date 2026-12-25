@@ -5545,12 +5545,20 @@ uint64_t opti_flip_pacer_on_agc_set_flip(OptiFlipPacer *p,
                         return orig_fn ? orig_fn(dcb, handle, buf_idx, flip_mode, flip_arg, r9) : 0u;
                     }
                     if (__atomic_load_n(&p->rt_append_match_va, __ATOMIC_ACQUIRE) != 0u) {
-                        /* Previous present DCB was never submitted via hooked SubmitDcb:
-                         * roll back only that unclaimed reservation and fail closed! */
+                        /* Previous present DCB was not yet submitted via hooked SubmitDcb:
+                         * roll back that unclaimed reservation, log match_va, and allow
+                         * up to 4 transient misses before latching rt_append_state = 3. */
+                        const uint64_t unclaimed_va = __atomic_load_n(&p->rt_append_match_va, __ATOMIC_ACQUIRE);
                         pacer_cancel_unclaimed_rt_append(p);
-                        __atomic_store_n(&p->rt_append_state, 3u, __ATOMIC_RELEASE);
-                        __atomic_store_n(&p->rt_append_active, 0u, __ATOMIC_RELEASE);
-                        st_app = 3u;
+                        opti_core_logf((uint8_t)OPTI_LOG_WARN, "pacer",
+                                       "rt_append unclaimed: match_va=0x%llx misses=%u",
+                                       (unsigned long long)unclaimed_va,
+                                       (unsigned)(p->consec_small_dcb_rejects + 1u));
+                        if (p->consec_small_dcb_rejects + 1u >= 4u) {
+                            __atomic_store_n(&p->rt_append_state, 3u, __ATOMIC_RELEASE);
+                            __atomic_store_n(&p->rt_append_active, 0u, __ATOMIC_RELEASE);
+                            st_app = 3u;
+                        }
                     } else {
                         use_rt_append = 1;
                         rt_room_words = room_u32;
