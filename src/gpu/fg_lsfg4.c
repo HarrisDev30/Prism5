@@ -385,7 +385,7 @@ int opti_lsfg4_map_in_range(const OptiLsfg4MapCallbacks *ops,
                 phys < 0) {
                 continue;
             }
-            while (attempts < 8u) {
+            while (attempts < 64u) {
                 uint64_t hole = lsfg_find_hole(ops, hint, hi, bytes, align);
                 void    *va   = NULL;
                 if (hole == 0u) {

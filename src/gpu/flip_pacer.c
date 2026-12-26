@@ -2133,6 +2133,16 @@ static int pacer_register_separate_fg_set(OptiFlipPacer       *p,
                                  attr_copy,
                                  category,
                                  option);
+                if (last_rc != 0 && strip_dcc) {
+                    last_rc = reg_fn(handle,
+                                     k_sets[k],
+                                     starts[k],
+                                     vbufs,
+                                     (int32_t)try_cnt,
+                                     (void *)attr80,
+                                     category,
+                                     option);
+                }
                 __atomic_store_n(&p->internal_reg_bufs, 0u, __ATOMIC_RELEASE);
                 if (last_rc == 0) {
                     uint32_t i;
