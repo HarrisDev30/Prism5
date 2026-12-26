@@ -393,7 +393,30 @@ int opti_lsfg4_map_in_range(const OptiLsfg4MapCallbacks *ops,
                 phys < 0) {
                 continue;
             }
-            while (attempts < 64u) {
+            /* Games typically map upward from lo; probe top-down inside [start, hi)
+             * first (with 64 MiB stride when skipping occupied/rejected regions) so a
+             * crowded low range doesn't exhaust the attempt budget. */
+            {
+                const uint64_t top_step = (bytes > UINT64_C(0x4000000))
+                                              ? lsfg_align_up_u64(bytes, align)
+                                              : UINT64_C(0x4000000);
+                uint64_t top_cand = (hi >= bytes) ? ((hi - bytes) & ~(align - 1u)) : 0u;
+                uint32_t top_tries = 0u;
+                while (top_cand >= start && top_tries < 64u) {
+                    void *va = NULL;
+                    top_tries++;
+                    if (lsfg_try_map_at(ops, top_cand, bytes, align, phys, start, hi, &va)) {
+                        *phys_out = phys;
+                        *va_out   = va;
+                        return 0;
+                    }
+                    if (top_cand < start + top_step || top_cand < top_step) {
+                        break;
+                    }
+                    top_cand -= top_step;
+                }
+            }
+            while (attempts < 128u) {
                 uint64_t hole = lsfg_find_hole(ops, hint, hi, bytes, align);
                 void    *va   = NULL;
                 if (hole == 0u) {

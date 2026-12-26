@@ -2110,6 +2110,7 @@ static int pacer_register_separate_fg_set(OptiFlipPacer       *p,
             if (strip_dcc && p->ops.vo_set_buf_attr2 != NULL) {
                 const uint64_t fmt =
                     p->scanout_hdr ? OPTI_VIDEO_OUT_FMT_HDR10 : OPTI_VIDEO_OUT_FMT_SDR;
+                memset(attr_copy, 0, OPTI_VIDEO_OUT_ATTR_BYTES);
                 p->ops.vo_set_buf_attr2(attr_copy,
                                         fmt,
                                         OPTI_VIDEO_OUT_TILING_TILE,
@@ -2135,19 +2136,40 @@ static int pacer_register_separate_fg_set(OptiFlipPacer       *p,
                                  option);
                 if (last_rc != 0 && strip_dcc) {
                     const int32_t rc_strip = last_rc;
+                    uint8_t attr_nodcc[OPTI_VIDEO_OUT_ATTR_BYTES];
+                    uint32_t ad[OPTI_VIDEO_OUT_ATTR_BYTES / 4u];
+                    memcpy(ad, attr80, sizeof(ad));
+                    /* Match non-DCC scanout layout (e.g. FH5/HD2): clear DCC word (ad[12]) and
+                     * supply the standard non-DCC option flag when zero. */
+                    ad[12] = 0u;
+                    if (ad[8] == 0u) {
+                        ad[8] = 0x22000000u;
+                    }
+                    memcpy(attr_nodcc, ad, sizeof(attr_nodcc));
                     last_rc = reg_fn(handle,
                                      k_sets[k],
                                      starts[k],
                                      vbufs,
                                      (int32_t)try_cnt,
-                                     (void *)attr80,
+                                     attr_nodcc,
                                      category,
                                      option);
-                    if (last_rc != 0 && k == 0) {
-                        opti_core_logf((uint8_t)OPTI_LOG_WARN, "pacer",
-                                       "fg_reg strip_dcc failed: rc_strip=0x%08x rc_attr80=0x%08x set=%d cnt=%u",
-                                       (unsigned)rc_strip, (unsigned)last_rc,
-                                       (int)k_sets[k], (unsigned)try_cnt);
+                    if (last_rc != 0) {
+                        const int32_t rc_nodcc = last_rc;
+                        last_rc = reg_fn(handle,
+                                         k_sets[k],
+                                         starts[k],
+                                         vbufs,
+                                         (int32_t)try_cnt,
+                                         (void *)attr80,
+                                         category,
+                                         option);
+                        if (last_rc != 0 && k == 0) {
+                            opti_core_logf((uint8_t)OPTI_LOG_WARN, "pacer",
+                                           "fg_reg strip_dcc failed: rc_strip=0x%08x rc_nodcc=0x%08x rc_attr80=0x%08x set=%d cnt=%u",
+                                           (unsigned)rc_strip, (unsigned)rc_nodcc, (unsigned)last_rc,
+                                           (int)k_sets[k], (unsigned)try_cnt);
+                        }
                     }
                 }
                 __atomic_store_n(&p->internal_reg_bufs, 0u, __ATOMIC_RELEASE);
