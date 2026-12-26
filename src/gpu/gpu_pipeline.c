@@ -1788,7 +1788,9 @@ int opti_gpu_worker_tick(OptiGpuPipeline        *pipe,
             const int      fg_res_changed =
                 (have_swap || have_pub) && pipe->fg &&
                 pipe->fg_mode != (uint32_t)OPTI_FG_OFF &&
-                (pipe->fg_out_w != fg_target_w || pipe->fg_out_h != fg_target_h);
+                (pipe->fg_out_w != fg_target_w || pipe->fg_out_h != fg_target_h ||
+                 (bd.effective_fg_mode != (uint32_t)OPTI_FG_LSFG &&
+                  pipe->fg_res_preset != cfg.fg_res_preset));
             if (fg_latched_fail) {
                 pipe->fg_oom_disabled = 1u;
                 if (pipe->last_degradation_reason[0] == '\0') {
@@ -1830,6 +1832,7 @@ int opti_gpu_worker_tick(OptiGpuPipeline        *pipe,
                 pipe->fg_multiplier = (uint32_t)OPTI_FG_MULT_X2;
                 pipe->fg_out_w      = 0u;
                 pipe->fg_out_h      = 0u;
+                pipe->fg_res_preset = 0u;
 
                 if (nfg && nfg->init) {
                     const int fg_rc = nfg->init(&nfs, &fg_ip);
@@ -1840,6 +1843,7 @@ int opti_gpu_worker_tick(OptiGpuPipeline        *pipe,
                         pipe->fg_multiplier  = bd.effective_fg_multiplier;
                         pipe->fg_out_w       = fg_target_w;
                         pipe->fg_out_h       = fg_target_h;
+                        pipe->fg_res_preset  = cfg.fg_res_preset;
                         pipe->failed_fg_mode = (uint32_t)OPTI_FG_OFF;
                     } else {
                         pipe->fg_oom_disabled = 1u;

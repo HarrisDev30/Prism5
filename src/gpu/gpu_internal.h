@@ -307,6 +307,7 @@ typedef struct OptiGpuPipeline {
     uint32_t             fg_multiplier;
     uint32_t             fg_out_w;
     uint32_t             fg_out_h;
+    uint32_t             fg_res_preset;
     uint32_t             failed_fg_mode;
     uint32_t             failed_fg_gen;
     uint32_t             failed_fg_w;
