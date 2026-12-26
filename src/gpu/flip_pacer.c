@@ -2136,40 +2136,59 @@ static int pacer_register_separate_fg_set(OptiFlipPacer       *p,
                                  option);
                 if (last_rc != 0 && strip_dcc) {
                     const int32_t rc_strip = last_rc;
-                    uint8_t attr_nodcc[OPTI_VIDEO_OUT_ATTR_BYTES];
+                    uint8_t  attr_cand[OPTI_VIDEO_OUT_ATTR_BYTES];
                     uint32_t ad[OPTI_VIDEO_OUT_ATTR_BYTES / 4u];
+                    int32_t  rc_keep = -1, rc_f22 = -1, rc_mirror = -1;
+
+                    /* 1) nodcc_keep_ad8: clear DCC word (ad[12]) but keep game ad[8] */
                     memcpy(ad, attr80, sizeof(ad));
-                    /* Match non-DCC scanout layout (e.g. FH5/HD2): clear DCC word (ad[12]) and
-                     * supply the standard non-DCC option flag when zero. */
                     ad[12] = 0u;
-                    if (ad[8] == 0u) {
-                        ad[8] = 0x22000000u;
-                    }
-                    memcpy(attr_nodcc, ad, sizeof(attr_nodcc));
-                    last_rc = reg_fn(handle,
-                                     k_sets[k],
-                                     starts[k],
-                                     vbufs,
-                                     (int32_t)try_cnt,
-                                     attr_nodcc,
-                                     category,
-                                     option);
+                    memcpy(attr_cand, ad, sizeof(attr_cand));
+                    rc_keep = reg_fn(handle, k_sets[k], starts[k], vbufs,
+                                     (int32_t)try_cnt, attr_cand, category, option);
+                    last_rc = rc_keep;
+
+                    /* 2) nodcc_force_22: clear DCC word (ad[12]) and set ad[8]=0x22000000u */
                     if (last_rc != 0) {
-                        const int32_t rc_nodcc = last_rc;
-                        last_rc = reg_fn(handle,
-                                         k_sets[k],
-                                         starts[k],
-                                         vbufs,
-                                         (int32_t)try_cnt,
-                                         (void *)attr80,
-                                         category,
-                                         option);
-                        if (last_rc != 0 && k == 0) {
-                            opti_core_logf((uint8_t)OPTI_LOG_WARN, "pacer",
-                                           "fg_reg strip_dcc failed: rc_strip=0x%08x rc_nodcc=0x%08x rc_attr80=0x%08x set=%d cnt=%u",
-                                           (unsigned)rc_strip, (unsigned)rc_nodcc, (unsigned)last_rc,
-                                           (int)k_sets[k], (unsigned)try_cnt);
+                        memcpy(ad, attr80, sizeof(ad));
+                        ad[12] = 0u;
+                        if (ad[8] == 0u) {
+                            ad[8] = 0x22000000u;
                         }
+                        memcpy(attr_cand, ad, sizeof(attr_cand));
+                        rc_f22 = reg_fn(handle, k_sets[k], starts[k], vbufs,
+                                        (int32_t)try_cnt, attr_cand, category, option);
+                        last_rc = rc_f22;
+                    }
+
+                    /* 3) mirror_dcc (last resort): keep original attr80 AND game metadata ptrs */
+                    if (last_rc != 0) {
+                        int mk;
+                        for (mk = 0; mk < (int)try_cnt; ++mk) {
+                            vbufs[mk].metadata  = p->game_buf0_metadata;
+                            vbufs[mk].reserved0 = p->game_buf0_rsv0;
+                            vbufs[mk].reserved1 = p->game_buf0_rsv1;
+                        }
+                        rc_mirror = reg_fn(handle, k_sets[k], starts[k], vbufs,
+                                           (int32_t)try_cnt, (void *)attr80, category, option);
+                        last_rc = rc_mirror;
+                        if (last_rc != 0) {
+                            for (mk = 0; mk < (int)try_cnt; ++mk) {
+                                vbufs[mk].metadata  = NULL;
+                                vbufs[mk].reserved0 = NULL;
+                                vbufs[mk].reserved1 = NULL;
+                            }
+                        }
+                    }
+
+                    if (last_rc != 0 && k == 0) {
+                        memcpy(ad, attr80, sizeof(ad));
+                        opti_core_logf((uint8_t)OPTI_LOG_WARN, "pacer",
+                                       "fg_reg strip_dcc failed: strip=0x%08x keep=0x%08x f22=0x%08x mir=0x%08x set=%d cnt=%u ad8=0x%x ad9=0x%x ad12=0x%x",
+                                       (unsigned)rc_strip, (unsigned)rc_keep,
+                                       (unsigned)rc_f22, (unsigned)rc_mirror,
+                                       (int)k_sets[k], (unsigned)try_cnt,
+                                       (unsigned)ad[8], (unsigned)ad[9], (unsigned)ad[12]);
                     }
                 }
                 __atomic_store_n(&p->internal_reg_bufs, 0u, __ATOMIC_RELEASE);
