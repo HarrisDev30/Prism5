@@ -571,6 +571,18 @@ void main() {
                     if (all(bvec4(gta_fg, !hold_any, !hold_still2d, mv_px > 3.0))) {
                         hold_any = gta_overlay(uv, o, out_hi, px_a0, px_b0, hs);
                     }
+                    if (all(bvec2(!hold_any, !hold_still2d))) {
+                        vec3 mean_a    = fgng_mean4_a(o, out_hi);
+                        vec3 mean_b    = fgng_mean4_b(o, out_hi);
+                        bool hold_dark = fgng_darker(px_a0, px_b0) && fgng_darker(mean_a, mean_b);
+                        bool hold_dim  = fgng_dim_darker(px_a0, px_b0, 0.25, hdr) ||
+                                         fgng_dim_darker(px_b0, px_a0, 0.25, hdr);
+                        if (hold_dark || hold_dim) {
+                            hold_any = true;
+                        } else if (fgng_dim_still(mean_a, mean_b, hdr)) {
+                            blended = clamp(blended, min(px_a0, px_b0), max(px_a0, px_b0));
+                        }
+                    }
                     if (any(bvec2(hold_any, hold_still2d))) {
                         blended = px_near;
                     }
