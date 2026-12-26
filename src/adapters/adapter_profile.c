@@ -2391,8 +2391,8 @@ int opti_profile_serialize_ini(const OptiProfile *prof, char *buf, size_t buf_si
     }
     if (!prof->vtable_hook.enabled &&
         (prof->vtable_hook.flip_stub_rva != 0u || prof->vtable_hook.flip_got_rva != 0u ||
-               prof->vtable_hook.flip_is_agc_dcb != 0u ||
-               prof->vtable_hook.reg_bufs_stub_rva != 0u || prof->vtable_hook.reg_bufs_got_rva != 0u) {
+         prof->vtable_hook.flip_is_agc_dcb != 0u ||
+         prof->vtable_hook.reg_bufs_stub_rva != 0u || prof->vtable_hook.reg_bufs_got_rva != 0u)) {
         if (opti_sb_append(buf, buf_size, &pos, "[inject]\n") != 0) {
             return -1;
         }
