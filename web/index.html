@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#151514">
 <title>Prism5</title>
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css?v=2">
 </head>
 <body>
 <div class="app">
@@ -55,6 +55,13 @@
   </section>
 
   <div id="alert-banner" class="banner hidden" role="status"></div>
+
+  <nav class="mobile-nav" id="mobile-nav" aria-label="Quick Navigation">
+    <button type="button" class="nav-tab active" data-tab="upscaler">Upscaler</button>
+    <button type="button" class="nav-tab" data-tab="fg">Frame Gen</button>
+    <button type="button" class="nav-tab" data-tab="tuning">Tuning</button>
+    <button type="button" class="nav-tab" data-tab="diag">System</button>
+  </nav>
 
   <main class="sections">
     <!-- 1. UPSCALER -->
@@ -561,5 +568,39 @@
 
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 <script src="/app.js"></script>
+<script>
+(function () {
+  var nav = document.getElementById('mobile-nav');
+  if (!nav) return;
+  var map = {
+    upscaler: ['acc-upscaler'],
+    fg: ['acc-fg'],
+    tuning: ['acc-resolution', 'acc-drs', 'acc-performance'],
+    diag: ['acc-diag']
+  };
+  var allIds = ['acc-upscaler', 'acc-fg', 'acc-resolution', 'acc-drs', 'acc-performance', 'acc-diag'];
+  function setTab(key) {
+    var show = map[key] || allIds;
+    var tabs = nav.querySelectorAll('.nav-tab');
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].classList.toggle('active', tabs[i].getAttribute('data-tab') === key);
+    }
+    for (var j = 0; j < allIds.length; j++) {
+      var el = document.getElementById(allIds[j]);
+      if (!el) continue;
+      var active = show.indexOf(allIds[j]) !== -1;
+      el.classList.toggle('tab-hidden', !active);
+      if (active) el.open = true;
+    }
+  }
+  nav.addEventListener('click', function (e) {
+    var btn = e.target.closest('.nav-tab');
+    if (!btn) return;
+    setTab(btn.getAttribute('data-tab'));
+    window.scrollTo(0, 0);
+  });
+  setTab('upscaler');
+})();
+</script>
 </body>
 </html>
