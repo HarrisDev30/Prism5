@@ -125,6 +125,15 @@ static uint32_t parse_fg_mode(const char *v, uint32_t fallback) {
     return fallback;
 }
 
+static uint32_t parse_fg_res_preset(const char *v, uint32_t fallback) {
+    uint32_t n;
+    if (ascii_strcasecmp(v, "4k") == 0 || ascii_strcasecmp(v, "native") == 0 || ascii_strcasecmp(v, "2160p") == 0) return (uint32_t)OPTI_FG_RES_NATIVE;
+    if (ascii_strcasecmp(v, "1440p") == 0 || ascii_strcasecmp(v, "qhd") == 0) return (uint32_t)OPTI_FG_RES_1440P;
+    if (ascii_strcasecmp(v, "1080p") == 0 || ascii_strcasecmp(v, "fhd") == 0) return (uint32_t)OPTI_FG_RES_1080P;
+    if (parse_u32(v, &n) == 0 && n < (uint32_t)OPTI_FG_RES_COUNT) return n;
+    return fallback;
+}
+
 static uint32_t parse_mem_diet(const char *v, uint32_t fallback) {
     uint32_t n;
     if (ascii_strcasecmp(v, "auto") == 0) return (uint32_t)OPTI_MEM_DIET_AUTO;
@@ -195,6 +204,8 @@ static void apply_kv(OptiConfig *cfg, const char *key, const char *val) {
         cfg->fg_mode = parse_fg_mode(val, cfg->fg_mode);
     } else if (ascii_strcasecmp(key, "fg_multiplier") == 0 && parse_u32(val, &u32) == 0) {
         cfg->fg_multiplier = u32;
+    } else if (ascii_strcasecmp(key, "fg_res_preset") == 0) {
+        cfg->fg_res_preset = parse_fg_res_preset(val, cfg->fg_res_preset);
     } else if (ascii_strcasecmp(key, "fg_hud_protect") == 0 && parse_bool(val, &b8) == 0) {
         cfg->fg_hud_protect = b8;
     } else if (ascii_strcasecmp(key, "fg_antilag") == 0 && parse_bool(val, &b8) == 0) {
@@ -381,6 +392,7 @@ int opti_config_serialize_ini(const OptiConfig *cfg, char *buf, size_t buf_cap) 
                  "[framegen]\n"
                  "fg_mode = %s\n"
                  "fg_multiplier = %u\n"
+                 "fg_res_preset = %s\n"
                  "fg_hud_protect = %u\n"
                  "fg_antilag = %u\n"
                  "gta_hud_detail = %u\n"
@@ -438,6 +450,7 @@ int opti_config_serialize_ini(const OptiConfig *cfg, char *buf, size_t buf_cap) 
                  (unsigned)cfg->split_compare_pct,
                  opti_fg_mode_id(cfg->fg_mode),
                  cfg->fg_multiplier,
+                 opti_fg_res_preset_id(cfg->fg_res_preset),
                  (unsigned)cfg->fg_hud_protect,
                  (unsigned)cfg->fg_antilag,
                  (unsigned)cfg->gta_hud_detail,

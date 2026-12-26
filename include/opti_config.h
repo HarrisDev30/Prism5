@@ -130,6 +130,13 @@ typedef enum OptiFgMultiplier {
     OPTI_FG_MULT_X3 = 3  /* 2 generated frames per real frame (e.g. 40->120; FSR3 FG only) */
 } OptiFgMultiplier;
 
+typedef enum OptiFgResPreset {
+    OPTI_FG_RES_NATIVE = 0, /* 4K / native swapchain resolution */
+    OPTI_FG_RES_1440P  = 1, /* 1440p FG working resolution */
+    OPTI_FG_RES_1080P  = 2, /* 1080p FG working resolution */
+    OPTI_FG_RES_COUNT  = 3
+} OptiFgResPreset;
+
 typedef enum OptiLogLevel {
     OPTI_LOG_ERROR = 0,
     OPTI_LOG_WARN  = 1,
@@ -169,6 +176,7 @@ typedef struct OptiConfig {
     /* Built-in Open-Source Frame Generation (OFF / FSR 3.1 FG / MOTION) */
     uint32_t fg_mode;             /* OptiFgMode (default OPTI_FG_OFF) */
     uint32_t fg_multiplier;       /* OptiFgMultiplier: 2 (x2) or 3 (x3, FSR3 FG only) */
+    uint32_t fg_res_preset;       /* OptiFgResPreset: 0=4K/native, 1=1440p, 2=1080p */
     uint8_t  fg_hud_protect;      /* 1 = protect HUD/UI & character outline from ghosting */
     uint8_t  fg_antilag;          /* 1 = enable low-latency flip pacing */
     uint8_t  fg_auto_disable_oom; /* 1 = auto-disable FG first if Base PS5 VRAM is tight */
@@ -252,6 +260,7 @@ static inline void opti_config_init_defaults(OptiConfig *cfg) {
     cfg->saturation               = 1.0f;
     cfg->fg_mode                  = (uint32_t)OPTI_FG_OFF;
     cfg->fg_multiplier            = (uint32_t)OPTI_FG_MULT_X2;
+    cfg->fg_res_preset            = (uint32_t)OPTI_FG_RES_NATIVE;
     cfg->fg_hud_protect           = 1u;
     cfg->fg_antilag               = 1u;
     cfg->fg_auto_disable_oom      = 1u;
@@ -334,6 +343,9 @@ static inline void opti_config_clamp(OptiConfig *cfg) {
     if (cfg->fg_mode == (uint32_t)OPTI_FG_MOTION &&
         cfg->fg_multiplier > (uint32_t)OPTI_FG_MULT_X2) {
         cfg->fg_multiplier = (uint32_t)OPTI_FG_MULT_X2;
+    }
+    if (cfg->fg_res_preset >= (uint32_t)OPTI_FG_RES_COUNT) {
+        cfg->fg_res_preset = (uint32_t)OPTI_FG_RES_NATIVE;
     }
     cfg->reconstruct_1800 = cfg->reconstruct_1800 == 1u;
     cfg->adaptive_fg = cfg->adaptive_fg == 1u;
@@ -465,6 +477,22 @@ static inline const char *opti_fg_mode_id(uint32_t mode) {
         case OPTI_FG_MOTION: return "motion";
         case OPTI_FG_LSFG:   return "lsfg4";
         default:             return "off";
+    }
+}
+
+static inline const char *opti_fg_res_preset_name(uint32_t preset) {
+    switch (preset) {
+        case OPTI_FG_RES_1440P: return "1440p";
+        case OPTI_FG_RES_1080P: return "1080p";
+        default:                return "4K";
+    }
+}
+
+static inline const char *opti_fg_res_preset_id(uint32_t preset) {
+    switch (preset) {
+        case OPTI_FG_RES_1440P: return "1440p";
+        case OPTI_FG_RES_1080P: return "1080p";
+        default:                return "4k";
     }
 }
 

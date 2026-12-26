@@ -58,7 +58,8 @@ typedef struct OptiBackendInitParams {
     uint8_t     gta_vi_fg;
     uint8_t     reconstruct_1800;
     uint8_t     half_mv;
-    uint8_t     _pad[3];
+    uint8_t     fg_res_preset;     /* OptiFgResPreset: 0=4K/native, 1=1440p, 2=1080p */
+    uint8_t     _pad[2];
     const char *custom_shader_dir; /* Optional directory for BYO-SPIR-V ML packs */
     const char *custom_backend_id; /* Optional backend identifier */
     void       *vk_ctx;            /* Opaque libps5vk device/context (NULL in host tests) */

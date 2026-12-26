@@ -1651,6 +1651,7 @@
     renderBackendsList();
 
     setActiveButtons("fg-mult-choices", "data-mult", c.fg_multiplier || 2);
+    setActiveButtons("fg-res-choices", "data-fg-res", c.fg_res_preset || "4k");
     updateFgMotionVisibility();
     $("cfg-antilag").checked = c.fg_antilag !== false && c.fg_antilag !== 0;
     $("cfg-hud").checked = c.fg_hud_protect !== false && c.fg_hud_protect !== 0;
@@ -1766,6 +1767,7 @@
       custom_backend_id: backendId,
       fg_mode: (!isMotionAllowed() && c.fg_mode === "motion") ? "fsr3_fg" : (c.fg_mode || "off"),
       fg_multiplier: c.fg_multiplier || 2,
+      fg_res_preset: c.fg_res_preset || "4k",
       fg_hud_protect: $("cfg-hud").checked,
       fg_antilag: $("cfg-antilag").checked,
       gta_hud_detail: $("cfg-gta-hud").checked,
@@ -2618,6 +2620,14 @@
         setActiveButtons("fg-choices", "data-fg", "fsr3_fg");
         if ($("btn-mult-x3")) $("btn-mult-x3").disabled = false;
       }
+      setDirty(true);
+    });
+
+    on("fg-res-choices", "click", function (e) {
+      var btn = closestAttr(e.target, "data-fg-res");
+      if (!btn || btn.disabled || !state.config) return;
+      state.config.fg_res_preset = btn.getAttribute("data-fg-res") || "4k";
+      setActiveButtons("fg-res-choices", "data-fg-res", state.config.fg_res_preset);
       setDirty(true);
     });
 

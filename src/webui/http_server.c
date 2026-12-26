@@ -1564,7 +1564,11 @@ static void opti_append_config_json(OptiStrBuf *sb, const OptiConfig *cfg, int i
     opti_sb_appendf(sb, ",\"fg_mode_num\":%u,\"fg_mode_name\":", (unsigned int)cfg->fg_mode);
     opti_sb_json_str(sb, opti_fg_mode_name(cfg->fg_mode));
     opti_sb_appendf(sb, ",\"fg_multiplier\":%u,", (unsigned int)cfg->fg_multiplier);
-    opti_sb_append(sb, "\"fg_hud_protect\":");
+    opti_sb_append(sb, "\"fg_res_preset\":");
+    opti_sb_json_str(sb, opti_fg_res_preset_id(cfg->fg_res_preset));
+    opti_sb_appendf(sb, ",\"fg_res_preset_num\":%u,\"fg_res_preset_name\":", (unsigned int)cfg->fg_res_preset);
+    opti_sb_json_str(sb, opti_fg_res_preset_name(cfg->fg_res_preset));
+    opti_sb_append(sb, ",\"fg_hud_protect\":");
     opti_sb_json_bool(sb, cfg->fg_hud_protect);
     opti_sb_append(sb, ",\"fg_antilag\":");
     opti_sb_json_bool(sb, cfg->fg_antilag);
@@ -2500,6 +2504,24 @@ static int opti_cfg_kv_apply(void        *user,
             return 0;
         }
         opti_copy_str(err, err_cap, "fg_multiplier must be a number");
+        return -1;
+    }
+    if (strcmp(key, "fg_res_preset") == 0) {
+        if (type == OPTI_JT_STRING) {
+            if (opti_ascii_ieq(sval, "4k") || opti_ascii_ieq(sval, "native") || opti_ascii_ieq(sval, "2160p")) { c->fg_res_preset = OPTI_FG_RES_NATIVE; return 0; }
+            if (opti_ascii_ieq(sval, "1440p") || opti_ascii_ieq(sval, "qhd")) { c->fg_res_preset = OPTI_FG_RES_1440P; return 0; }
+            if (opti_ascii_ieq(sval, "1080p") || opti_ascii_ieq(sval, "fhd")) { c->fg_res_preset = OPTI_FG_RES_1080P; return 0; }
+            opti_copy_str(err, err_cap, "fg_res_preset must be 4k, 1440p, or 1080p");
+            return -1;
+        }
+        if (type == OPTI_JT_NUMBER && isfinite(nval)) {
+            int idx = (int)nval;
+            if (idx >= 0 && idx < (int)OPTI_FG_RES_COUNT) { c->fg_res_preset = (uint32_t)idx; return 0; }
+            c->fg_res_preset = (idx < 0) ? OPTI_FG_RES_NATIVE : OPTI_FG_RES_1080P;
+            ctx->clamped     = 1;
+            return 0;
+        }
+        opti_copy_str(err, err_cap, "fg_res_preset must be a string or number");
         return -1;
     }
     if (strcmp(key, "fg_hud_protect") == 0) {

@@ -1471,6 +1471,7 @@ int opti_gpu_worker_tick(OptiGpuPipeline        *pipe,
 
     memset(&ip, 0, sizeof(ip));
     ip.half_mv = pipe->half_mv;
+    ip.fg_res_preset = (uint8_t)cfg.fg_res_preset;
     ip.reconstruct_1800 = cfg.reconstruct_1800 && cfg.upscaler == OPTI_UPSCALER_FSR4_FULL &&
                           !cfg.rcas_enabled && !cfg.color_grade_enabled && !cfg.split_compare_pct;
     ip.render_width      = have_pub && pub_key.render_width  > 0u ? pub_key.render_width  : 1920u;

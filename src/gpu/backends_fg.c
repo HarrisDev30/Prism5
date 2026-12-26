@@ -1750,6 +1750,21 @@ const OptiFgBackend g_opti_fg_off = {
     fg_noop
 };
 
+static void fg_apply_res_preset(uint32_t preset, uint32_t *w, uint32_t *h) {
+    uint32_t max_w = 0u, max_h = 0u;
+    if (preset == (uint32_t)OPTI_FG_RES_1440P) {
+        max_w = 2560u;
+        max_h = 1440u;
+    } else if (preset == (uint32_t)OPTI_FG_RES_1080P) {
+        max_w = 1920u;
+        max_h = 1080u;
+    } else {
+        return; /* OPTI_FG_RES_NATIVE / 4K */
+    }
+    if (*w > max_w) { *w = max_w; }
+    if (*h > max_h) { *h = max_h; }
+}
+
 static int fg_common_init(void **state_out, const OptiBackendInitParams *p, uint32_t mode, uint64_t vram) {
     OptiFgState *st;
     if (!state_out || !p) {
@@ -1766,6 +1781,9 @@ static int fg_common_init(void **state_out, const OptiBackendInitParams *p, uint
     st->gta_vi_fg = p->gta_vi_fg;
     st->width      = p->output_width  > 0u ? p->output_width  : 2560u;
     st->height     = p->output_height > 0u ? p->output_height : 1440u;
+    if (mode != (uint32_t)OPTI_FG_LSFG) {
+        fg_apply_res_preset((uint32_t)p->fg_res_preset, &st->width, &st->height);
+    }
     st->vram_bytes = vram;
 
     if (mode == (uint32_t)OPTI_FG_LSFG) {
@@ -1877,8 +1895,9 @@ static int fg_common_generate(void                  *state,
 
 /* AMD FSR 3.1 FG: 5-level + L0_fine Optical Flow (~4.6 MiB) + direct-to-scanout bidirectional FI */
 static uint64_t fg_fsr3_vram(const OptiBackendInitParams *p) {
-    const uint32_t ow = (p && p->output_width  > 0u) ? p->output_width  : 2560u;
-    const uint32_t oh = (p && p->output_height > 0u) ? p->output_height : 1440u;
+    uint32_t ow = (p && p->output_width  > 0u) ? p->output_width  : 2560u;
+    uint32_t oh = (p && p->output_height > 0u) ? p->output_height : 1440u;
+    if (p) { fg_apply_res_preset((uint32_t)p->fg_res_preset, &ow, &oh); }
     return fg_surface_bytes(ow, oh) * 2u + (UINT64_C(12) << 20);
 }
 static int fg_fsr3_init(void **s, const OptiBackendInitParams *p) {
@@ -1903,8 +1922,9 @@ const OptiFgBackend g_opti_fg_fsr3 = {
 
 /* MOTION (ps5-mvfg GPL-3.0): lightweight MV + depth warp, x2 only, smallest VRAM footprint */
 static uint64_t fg_motion_vram(const OptiBackendInitParams *p) {
-    const uint32_t ow = (p && p->output_width  > 0u) ? p->output_width  : 2560u;
-    const uint32_t oh = (p && p->output_height > 0u) ? p->output_height : 1440u;
+    uint32_t ow = (p && p->output_width  > 0u) ? p->output_width  : 2560u;
+    uint32_t oh = (p && p->output_height > 0u) ? p->output_height : 1440u;
+    if (p) { fg_apply_res_preset((uint32_t)p->fg_res_preset, &ow, &oh); }
     return fg_surface_bytes(ow, oh) * 2u + (UINT64_C(28) << 20);
 }
 static int fg_motion_init(void **s, const OptiBackendInitParams *p) {
