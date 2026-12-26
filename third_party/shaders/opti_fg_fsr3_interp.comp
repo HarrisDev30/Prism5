@@ -160,7 +160,7 @@ vec4 sample_fwd_edge_aware(vec2 uv, vec2 sz, ivec2 hi,
     vec2  mv_max   = max(max(v00, v10), max(v01, v11));
     float c_spread = (mv_max.x - mv_min.x) + (mv_max.y - mv_min.y);
     float mag_ref  = abs(v00.x) + abs(v00.y) + abs(v11.x) + abs(v11.y);
-    float sp_thr   = max(1.40, 0.08 * mag_ref);
+    float sp_thr   = max(0.85, 0.06 * mag_ref);
 
     vec3 res_rgb;
     if (all(bvec2(c_spread > sp_thr, edge_cut <= 1.5))) {
@@ -196,9 +196,9 @@ vec4 sample_fwd_edge_aware(vec2 uv, vec2 sz, ivec2 hi,
         float err_hi = l1_rgb(texelFetch(t_frame_a, hi_pa, 0).rgb -
                               texelFetch(t_frame_b, hi_pb, 0).rgb);
 
-        if (all(bvec2(err_hi + 0.06 * hs < err_lo, err_hi < 0.28 * hs))) {
+        if (all(bvec2(err_hi + 0.04 * hs < err_lo, err_hi < 0.20 * hs))) {
             res_rgb = hi_vc;
-        } else if (all(bvec2(err_lo + 0.06 * hs < err_hi, err_lo < 0.28 * hs))) {
+        } else if (all(bvec2(err_lo + 0.04 * hs < err_hi, err_lo < 0.20 * hs))) {
             res_rgb = lo_vc;
         } else {
             res_rgb = (hi_vc.z > lo_vc.z + 0.15) ? hi_vc : lo_vc;
@@ -324,7 +324,7 @@ void main() {
             vec2 mv_uv;
             // At a fast pan boundary conflicting flows can produce a torn
             // strip. Keep the same direction for both x3 phases on confidence ties.
-            bool split_edge = gta_fg && max(mag_f_px, mag_b_px) > 24.0 &&
+            bool split_edge = max(mag_f_px, mag_b_px) > 24.0 &&
                               diff_fb_px > align_tol && min(conf_f, conf_b) >= 0.08 &&
                               abs(conf_f - conf_b) <= 0.10;
             if (split_edge) {
@@ -367,7 +367,7 @@ void main() {
                                           : vec4(-sample_fwd_bilinear(uv_a, fwd_sz, fwd_hi).rg * (bwd_sz / fwd_sz), 1.0, 0.0);
                     vec2  mv_a  = -(fa.rg * mv_scale) / bwd_sz;
                     err_cyc_a   = abs(mv_a.x - mv_uv.x) * out_sz.x + abs(mv_a.y - mv_uv.y) * out_sz.y;
-                    float tol_a = max(14.0, 0.28 * mv_px);
+                    float tol_a = max(6.0, 0.18 * mv_px);
                     if (any(bvec2(err_cyc_a > tol_a, fa.b < 0.08))) {
                         vis_a = false;
                     }
@@ -376,16 +376,17 @@ void main() {
                     vec4  fb    = sample_fwd_bilinear(uv_b, fwd_sz, fwd_hi);
                     vec2  mv_b  = (fb.rg * mv_scale) / fwd_sz;
                     err_cyc_b   = abs(mv_b.x - mv_uv.x) * out_sz.x + abs(mv_b.y - mv_uv.y) * out_sz.y;
-                    float tol_b = max(14.0, 0.25 * mv_px);
+                    float tol_b = max(6.0, 0.16 * mv_px);
                     if (any(bvec2(err_cyc_b > tol_b, fb.b < 0.08))) {
                         vis_b = false;
                     }
                 }
 
-                // On fast turns a rejected endpoint must not re-enter the
-                // fallback below. A large relative cycle error favors one side.
-                bool turn = all(bvec2(gta_fg, mv_px > 24.0));
-                if (turn) {
+                // On moving silhouettes and fast turns a rejected endpoint must not
+                // re-enter the fallback below. A relative cycle error favors one side.
+                bool strict_occ = (mv_px > 6.0);
+                bool turn       = (mv_px > 24.0);
+                if (strict_occ) {
                     in_a = vis_a;
                     in_b = vis_b;
                 }
@@ -487,33 +488,38 @@ void main() {
 
                 // Guard C: Universal destination static + translucent/scrolling HUD hold
                 if (hud_protect) {
+                    float lum_scale    = mix(0.45, 1.0, clamp(max(mx3_rgb(px_a0), mx3_rgb(px_b0)) * 4.0, 0.0, 1.0));
+                    float hs_sh        = hs * lum_scale;
                     float self_vs_warp = max(err_a, err_b);
-                    bool  hold_strict  = all(bvec3(l1_p < 0.022 * hs,
+                    bool  hold_strict  = all(bvec3(l1_p < 0.022 * hs_sh,
                                                    mv_mag > 0.72,
-                                                   any(bvec2(self_vs_warp > 0.040 * hs, warp_err > 0.040 * hs))));
-                    bool  trans_diff   = any(bvec2(self_vs_warp > max(0.055 * hs, 2.2 * l1_p),
-                                                   warp_err > max(0.055 * hs, 1.8 * l1_p)));
-                    bool  hold_trans   = all(bvec3(l1_p < 0.060 * hs, mv_mag > 0.72, trans_diff));
+                                                   any(bvec2(self_vs_warp > 0.040 * hs_sh, warp_err > 0.040 * hs_sh))));
+                    bool  trans_diff   = any(bvec2(self_vs_warp > max(0.055 * hs_sh, 2.2 * l1_p),
+                                                   warp_err > max(0.055 * hs_sh, 1.8 * l1_p)));
+                    bool  hold_trans   = all(bvec3(l1_p < 0.060 * hs_sh, mv_mag > 0.72, trans_diff));
                     bool  hold_any     = any(bvec2(hold_strict, hold_trans));
                     bool  hold_still2d = false;
-                    if (all(bvec4(!hold_any, mv_mag > 1.12, diff_p < 0.032 * hs, self_vs_warp > 0.050 * hs))) {
+                    if (all(bvec4(!hold_any, mv_mag > 1.12, diff_p < 0.032 * hs_sh, self_vs_warp > 0.050 * hs_sh))) {
                         ivec2 qL = ivec2(max(o.x - 3, 0), o.y);
                         ivec2 qR = ivec2(min(o.x + 3, out_hi.x), o.y);
                         vec3  aL = texelFetch(t_frame_a, qL, 0).rgb;
-                        bool  sL = (mx3_rgb(aL - texelFetch(t_frame_b, qL, 0).rgb) < 0.032 * hs);
+                        bool  sL = (mx3_rgb(aL - texelFetch(t_frame_b, qL, 0).rgb) < 0.032 * hs_sh);
                         vec3  aR = texelFetch(t_frame_a, qR, 0).rgb;
-                        bool  sR = (mx3_rgb(aR - texelFetch(t_frame_b, qR, 0).rgb) < 0.032 * hs);
+                        bool  sR = (mx3_rgb(aR - texelFetch(t_frame_b, qR, 0).rgb) < 0.032 * hs_sh);
                         float spX = mx3_rgb(aL - aR);
-                        if (all(bvec3(sL, sR, spX > 0.075 * hs))) {
+                        if (all(bvec3(sL, sR, spX > 0.075 * hs_sh))) {
                             ivec2 qU = ivec2(o.x, max(o.y - 3, 0));
                             ivec2 qD = ivec2(o.x, min(o.y + 3, out_hi.y));
                             vec3  aU = texelFetch(t_frame_a, qU, 0).rgb;
-                            bool  sU = (mx3_rgb(aU - texelFetch(t_frame_b, qU, 0).rgb) < 0.032 * hs);
+                            bool  sU = (mx3_rgb(aU - texelFetch(t_frame_b, qU, 0).rgb) < 0.032 * hs_sh);
                             vec3  aD = texelFetch(t_frame_a, qD, 0).rgb;
-                            bool  sD = (mx3_rgb(aD - texelFetch(t_frame_b, qD, 0).rgb) < 0.032 * hs);
+                            bool  sD = (mx3_rgb(aD - texelFetch(t_frame_b, qD, 0).rgb) < 0.032 * hs_sh);
                             float spY = mx3_rgb(aU - aD);
-                            hold_still2d = all(bvec3(sU, sD, spY > 0.075 * hs));
+                            hold_still2d = all(bvec3(sU, sD, spY > 0.075 * hs_sh));
                         }
+                    }
+                    if (all(bvec3(!hold_any, !hold_still2d, mv_px > 3.0))) {
+                        hold_any = hud_overlay_stroke(uv, o, out_hi, px_a0, px_b0, hs_sh);
                     }
                     if (all(bvec4(gta_fg, !hold_any, !hold_still2d, mv_px > 3.0))) {
                         hold_any = gta_overlay(uv, o, out_hi, px_a0, px_b0, hs);

@@ -13,6 +13,22 @@ bool overlay_stroke(ivec2 q, vec3 a, vec3 b, float hs) {
     return any(bvec2(steady, glyph));
 }
 
+bool hud_overlay_stroke(vec2 uv, ivec2 o, ivec2 out_hi, vec3 px_a0, vec3 px_b0, float hs) {
+    // Bottom-left minimap and bottom-right speedometer/rev HUD zones.
+    // Only matching screen-space strokes qualify, never the whole rectangle.
+    bool corner_zone = any(bvec2(all(bvec2(uv.x < 0.27, uv.y > 0.64)),
+                                 all(bvec2(uv.x > 0.72, uv.y > 0.68))));
+    if (corner_zone) {
+        ivec2 delta = ivec2(2, 0);
+        return any(bvec4(
+            overlay_stroke(max(o - delta, ivec2(0)), px_a0, px_b0, hs),
+            overlay_stroke(min(o + delta, out_hi), px_a0, px_b0, hs),
+            overlay_stroke(max(o - delta.yx, ivec2(0)), px_a0, px_b0, hs),
+            overlay_stroke(min(o + delta.yx, out_hi), px_a0, px_b0, hs)));
+    }
+    return false;
+}
+
 bool gta_overlay(vec2 uv, ivec2 o, ivec2 out_hi, vec3 px_a0, vec3 px_b0, float hs) {
     // Map/compass and money regions only limit texture reads.
     // Moving world pixels still use the same flow as the center.
