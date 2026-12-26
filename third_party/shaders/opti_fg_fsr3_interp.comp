@@ -51,6 +51,53 @@ float mx3_rgb(vec3 v) {
     return max(a.r, max(a.g, a.b));
 }
 
+// Ported from ps5-fgng hold.glsl (HOLD_DARK / HOLD_PIXEL): one side at least 20% darker
+bool fgng_darker(vec3 a, vec3 b) {
+    const vec3 Y = vec3(0.299, 0.587, 0.114);
+    float la = dot(a, Y);
+    float lb = dot(b, Y);
+    return min(la, lb) <= 0.8 * max(la, lb);
+}
+
+// Ported from ps5-fgng hold.glsl (HOLD_DIM): relative darkening share in dark regions
+// x = how much darker a is than b as a share of b, y = b level in sRGB 0..255 code space
+vec2 fgng_dim_gap(vec3 a, vec3 b, bool hdr) {
+    const vec3 Y = vec3(0.299, 0.587, 0.114);
+    float la = 255.0 * dot(a, Y);
+    float lb = 255.0 * dot(b, Y);
+    if (hdr) {
+        la = max(31.08 * exp2(la / 50.81) - 44.23, 0.0);
+        lb = max(31.08 * exp2(lb / 50.81) - 44.23, 0.0);
+    }
+    return vec2((lb - la) / max(lb, 16.0), lb);
+}
+
+bool fgng_dim_darker(vec3 a, vec3 b, float share, bool hdr) {
+    vec2 g = fgng_dim_gap(a, b, hdr);
+    return all(bvec2(g.x > share, g.y < 64.0));
+}
+
+bool fgng_dim_still(vec3 a, vec3 b, bool hdr) {
+    return max(fgng_dim_gap(a, b, hdr).x, fgng_dim_gap(b, a, hdr).x) <= 0.125;
+}
+
+// Unrolled 4-tap neighborhood mean at +/-8 px (zero loops, texelFetch-only)
+vec3 fgng_mean4_a(ivec2 c, ivec2 hi) {
+    vec3 s0 = texelFetch(t_frame_a, clamp(c + ivec2(-8, -8), ivec2(0), hi), 0).rgb;
+    vec3 s1 = texelFetch(t_frame_a, clamp(c + ivec2( 8, -8), ivec2(0), hi), 0).rgb;
+    vec3 s2 = texelFetch(t_frame_a, clamp(c + ivec2(-8,  8), ivec2(0), hi), 0).rgb;
+    vec3 s3 = texelFetch(t_frame_a, clamp(c + ivec2( 8,  8), ivec2(0), hi), 0).rgb;
+    return (s0 + s1 + s2 + s3) * 0.25;
+}
+
+vec3 fgng_mean4_b(ivec2 c, ivec2 hi) {
+    vec3 s0 = texelFetch(t_frame_b, clamp(c + ivec2(-8, -8), ivec2(0), hi), 0).rgb;
+    vec3 s1 = texelFetch(t_frame_b, clamp(c + ivec2( 8, -8), ivec2(0), hi), 0).rgb;
+    vec3 s2 = texelFetch(t_frame_b, clamp(c + ivec2(-8,  8), ivec2(0), hi), 0).rgb;
+    vec3 s3 = texelFetch(t_frame_b, clamp(c + ivec2( 8,  8), ivec2(0), hi), 0).rgb;
+    return (s0 + s1 + s2 + s3) * 0.25;
+}
+
 // Pure algebraic Hermite smoothstep (avoids GLSL.std.450 SmoothStep op in libpsbc)
 float sstep(float e0, float e1, float x) {
     float u = clamp((x - e0) / max(e1 - e0, 1e-5), 0.0, 1.0);
