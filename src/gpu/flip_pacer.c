@@ -2134,6 +2134,7 @@ static int pacer_register_separate_fg_set(OptiFlipPacer       *p,
                                  category,
                                  option);
                 if (last_rc != 0 && strip_dcc) {
+                    const int32_t rc_strip = last_rc;
                     last_rc = reg_fn(handle,
                                      k_sets[k],
                                      starts[k],
@@ -2142,6 +2143,12 @@ static int pacer_register_separate_fg_set(OptiFlipPacer       *p,
                                      (void *)attr80,
                                      category,
                                      option);
+                    if (last_rc != 0 && k == 0) {
+                        opti_core_logf((uint8_t)OPTI_LOG_WARN, "pacer",
+                                       "fg_reg strip_dcc failed: rc_strip=0x%08x rc_attr80=0x%08x set=%d cnt=%u",
+                                       (unsigned)rc_strip, (unsigned)last_rc,
+                                       (int)k_sets[k], (unsigned)try_cnt);
+                    }
                 }
                 __atomic_store_n(&p->internal_reg_bufs, 0u, __ATOMIC_RELEASE);
                 if (last_rc == 0) {

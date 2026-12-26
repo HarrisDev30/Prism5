@@ -504,8 +504,13 @@ static int lsfg_open_and_place(OptiLsfg4 *s, const uint8_t *data, uint32_t len,
         }
     }
     if (!allowed) {
-        return lsfg_fail(s, OPTI_LSFG4_ERR_UNTRUSTED_HASH,
-                         "use the verified 3840x2160 50% reference pack");
+        char d[96];
+        snprintf(d, sizeof(d),
+                 "got %02x%02x%02x%02x%02x%02x%02x%02x (%u bytes)",
+                 digest[0], digest[1], digest[2], digest[3],
+                 digest[4], digest[5], digest[6], digest[7],
+                 (unsigned)len);
+        return lsfg_fail(s, OPTI_LSFG4_ERR_UNTRUSTED_HASH, d);
     }
     if (len < sizeof(struct ngp_header)) {
         return lsfg_fail(s, OPTI_LSFG4_ERR_BAD_PACK, "truncated header");
