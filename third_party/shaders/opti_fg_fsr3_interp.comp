@@ -316,6 +316,7 @@ void main() {
     float diff_p  = max(d0_rgb.r, max(d0_rgb.g, d0_rgb.b));
 
     bool hud_protect = (pc.flags & 1u) != 0u;
+    bool hud_lite    = (pc.flags & 1024u) != 0u;
     bool cut_reset   = (pc.flags & 2u) != 0u;
     bool hdr         = (pc.flags & 8u) != 0u;
     bool has_bwd     = (pc.flags & 16u) != 0u;
@@ -546,7 +547,7 @@ void main() {
                     bool  hold_trans   = all(bvec3(l1_p < 0.060 * hs_sh, mv_mag > 0.72, trans_diff));
                     bool  hold_any     = any(bvec2(hold_strict, hold_trans));
                     bool  hold_still2d = false;
-                    if (all(bvec4(!hold_any, mv_mag > 1.12, diff_p < 0.032 * hs_sh, self_vs_warp > 0.050 * hs_sh))) {
+                    if (all(bvec4(!hud_lite && !hold_any, mv_mag > 1.12, diff_p < 0.032 * hs_sh, self_vs_warp > 0.050 * hs_sh))) {
                         ivec2 qL = ivec2(max(o.x - 3, 0), o.y);
                         ivec2 qR = ivec2(min(o.x + 3, out_hi.x), o.y);
                         vec3  aL = texelFetch(t_frame_a, qL, 0).rgb;
@@ -565,7 +566,7 @@ void main() {
                             hold_still2d = all(bvec3(sU, sD, spY > 0.075 * hs_sh));
                         }
                     }
-                    if (all(bvec3(!hold_any, !hold_still2d, mv_px > 3.0))) {
+                    if (all(bvec3(!hud_lite && !hold_any, !hold_still2d, mv_px > 3.0))) {
                         hold_any = hud_overlay_stroke(uv, o, out_hi, px_a0, px_b0, hs_sh);
                     }
                     if (all(bvec4(gta_fg, !hold_any, !hold_still2d, mv_px > 3.0))) {

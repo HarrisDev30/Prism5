@@ -295,8 +295,9 @@ void opti_gpu_fg_build_motion_pc(OptiFgMotionPushConst *pc_out,
         if (inputs->render_height < dep_h) { dep_h = inputs->render_height; }
     }
 
-    if (cfg && cfg->fg_hud_protect != 0u)              { flags |= 1u;  }
-    if (allow_cut_reset && inputs && inputs->reset)    { flags |= 2u;  }
+    if (cfg && cfg->fg_hud_protect != 0u)              { flags |= 1u;    }
+    if (cfg && cfg->fg_hud_protect != 0u && cfg->fg_hud_lite != 0u) { flags |= 1024u; }
+    if (allow_cut_reset && inputs && inputs->reset)    { flags |= 2u;    }
     if (inv_z != 0u)                                   { flags |= 4u;  }
     if (hdr_pq != 0u)                                  { flags |= 8u;  }
     if (inputs && inputs->depth.valid)                 { flags |= 16u; }
@@ -387,6 +388,7 @@ uint32_t opti_gpu_fg_compute_cfg_hash(const OptiFrameInputs *inputs,
     memcpy(&sy_raw, &mv_sy, sizeof(sy_raw));
 
     h = fg_fnv1a32_u32(h, (cfg && cfg->fg_hud_protect != 0u) ? 1u : 0u);
+    if (cfg && cfg->fg_hud_protect && cfg->fg_hud_lite)    h = fg_fnv1a32_u32(h, 1024u);
     if (cfg && cfg->fg_hud_protect && cfg->gta_hud_detail) h = fg_fnv1a32_u32(h, 512u);
     h = fg_fnv1a32_u32(h, inv_z ? 1u : 0u);
     h = fg_fnv1a32_u32(h, swap_hdr ? 1u : 0u);
@@ -1307,11 +1309,12 @@ uint32_t opti_gpu_fg_prepare_swapchain_block_ex2(void                  *fg_state
     if (st->real_vk_ready && opti_vk_ctx_is_ready(st->vk) && st->blit_ready) {
         void          *cb         = st->cmd_bufs[slot];
         const uint32_t ow         = st->width;
-        const uint32_t oh         = st->height;
-        const uint32_t dw         = (swap_w > 0u) ? swap_w : ow;
-        const uint32_t dh         = (swap_h > 0u) ? swap_h : oh;
+        const uint32_t oh          = st->height;
+        const uint32_t dw          = (swap_w > 0u) ? swap_w : ow;
+        const uint32_t dh          = (swap_h > 0u) ? swap_h : oh;
         const int      use_of      = (want_of && st->of_ready) ? 1 : 0;
-        const int      direct_fsr3 = (use_of && st->fsr3_interp_ready) ? 1 : 0;
+        const int      want_scaled = (ow < dw || oh < dh) ? 1 : 0;
+        const int      direct_fsr3 = (use_of && st->fsr3_interp_ready && !want_scaled) ? 1 : 0;
         uint32_t      *mk;
         uint32_t       dispatches  = 0u;
         uint32_t       sub;

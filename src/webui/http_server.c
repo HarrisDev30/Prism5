@@ -1570,6 +1570,8 @@ static void opti_append_config_json(OptiStrBuf *sb, const OptiConfig *cfg, int i
     opti_sb_json_str(sb, opti_fg_res_preset_name(cfg->fg_res_preset));
     opti_sb_append(sb, ",\"fg_hud_protect\":");
     opti_sb_json_bool(sb, cfg->fg_hud_protect);
+    opti_sb_append(sb, ",\"fg_hud_lite\":");
+    opti_sb_json_bool(sb, cfg->fg_hud_lite);
     opti_sb_append(sb, ",\"fg_antilag\":");
     opti_sb_json_bool(sb, cfg->fg_antilag);
     opti_sb_append(sb, ",\"gta_hud_detail\":");
@@ -2526,6 +2528,9 @@ static int opti_cfg_kv_apply(void        *user,
     }
     if (strcmp(key, "fg_hud_protect") == 0) {
         return opti_expect_bool(type, bval, nval, &c->fg_hud_protect, key, err, err_cap);
+    }
+    if (strcmp(key, "fg_hud_lite") == 0) {
+        return opti_expect_bool(type, bval, nval, &c->fg_hud_lite, key, err, err_cap);
     }
     if (strcmp(key, "fg_antilag") == 0) {
         return opti_expect_bool(type, bval, nval, &c->fg_antilag, key, err, err_cap);

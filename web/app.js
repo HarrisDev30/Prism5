@@ -1655,6 +1655,7 @@
     updateFgMotionVisibility();
     $("cfg-antilag").checked = c.fg_antilag !== false && c.fg_antilag !== 0;
     $("cfg-hud").checked = c.fg_hud_protect !== false && c.fg_hud_protect !== 0;
+    if ($("cfg-hud-lite")) $("cfg-hud-lite").checked = !!c.fg_hud_lite;
     $("cfg-gta-hud").checked = !!c.gta_hud_detail;
     $("cfg-adaptive").checked = !!c.adaptive_fg;
     $("cfg-recon").checked = !!c.reconstruct_1800;
@@ -1769,6 +1770,7 @@
       fg_multiplier: c.fg_multiplier || 2,
       fg_res_preset: c.fg_res_preset || "4k",
       fg_hud_protect: $("cfg-hud").checked,
+      fg_hud_lite: $("cfg-hud-lite") ? $("cfg-hud-lite").checked : false,
       fg_antilag: $("cfg-antilag").checked,
       gta_hud_detail: $("cfg-gta-hud").checked,
       adaptive_fg: !!state.configTitleId && $("cfg-adaptive").checked,

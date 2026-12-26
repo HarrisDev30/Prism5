@@ -178,6 +178,7 @@ typedef struct OptiConfig {
     uint32_t fg_multiplier;       /* OptiFgMultiplier: 2 (x2) or 3 (x3, FSR3 FG only) */
     uint32_t fg_res_preset;       /* OptiFgResPreset: 0=4K/native, 1=1440p, 2=1080p */
     uint8_t  fg_hud_protect;      /* 1 = protect HUD/UI & character outline from ghosting */
+    uint8_t  fg_hud_lite;         /* 1 = lighter HUD protect (skip heavy overlay/still2d checks) */
     uint8_t  fg_antilag;          /* 1 = enable low-latency flip pacing */
     uint8_t  fg_auto_disable_oom; /* 1 = auto-disable FG first if Base PS5 VRAM is tight */
     uint8_t  force_120hz;         /* 1 = universal HDMI 120 Hz negotiator (safe 60 Hz fallback) */

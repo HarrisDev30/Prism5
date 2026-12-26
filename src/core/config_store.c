@@ -208,6 +208,8 @@ static void apply_kv(OptiConfig *cfg, const char *key, const char *val) {
         cfg->fg_res_preset = parse_fg_res_preset(val, cfg->fg_res_preset);
     } else if (ascii_strcasecmp(key, "fg_hud_protect") == 0 && parse_bool(val, &b8) == 0) {
         cfg->fg_hud_protect = b8;
+    } else if (ascii_strcasecmp(key, "fg_hud_lite") == 0 && parse_bool(val, &b8) == 0) {
+        cfg->fg_hud_lite = b8;
     } else if (ascii_strcasecmp(key, "fg_antilag") == 0 && parse_bool(val, &b8) == 0) {
         cfg->fg_antilag = b8;
     } else if (ascii_strcasecmp(key, "gta_hud_detail") == 0 && parse_bool(val, &b8) == 0) {
@@ -394,6 +396,7 @@ int opti_config_serialize_ini(const OptiConfig *cfg, char *buf, size_t buf_cap) 
                  "fg_multiplier = %u\n"
                  "fg_res_preset = %s\n"
                  "fg_hud_protect = %u\n"
+                 "fg_hud_lite = %u\n"
                  "fg_antilag = %u\n"
                  "gta_hud_detail = %u\n"
                  "reconstruct_1800 = %u\n"
@@ -452,6 +455,7 @@ int opti_config_serialize_ini(const OptiConfig *cfg, char *buf, size_t buf_cap) 
                  cfg->fg_multiplier,
                  opti_fg_res_preset_id(cfg->fg_res_preset),
                  (unsigned)cfg->fg_hud_protect,
+                 (unsigned)cfg->fg_hud_lite,
                  (unsigned)cfg->fg_antilag,
                  (unsigned)cfg->gta_hud_detail,
                  (unsigned)cfg->reconstruct_1800,
