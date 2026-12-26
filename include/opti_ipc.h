@@ -391,7 +391,8 @@ typedef struct OptiEarlySwapData {
     uint64_t buf0_rsv0;                       /* +0x70: buffers[0].reserved0 */
     uint64_t buf0_rsv1;                       /* +0x78: buffers[0].reserved1 */
     uint8_t  attr80[80];                      /* +0x80: exact 80-byte SceVideoOutBufferAttribute2 */
-} OptiEarlySwapData;                          /* total = 0xD0 = 208 bytes */
+    uint64_t buf_meta[OPTI_EARLY_SWAP_MAX_BUF]; /* +0xD0: buffers[i].metadata for all captured buffers */
+} OptiEarlySwapData;                          /* total = 0x110 = 272 bytes */
 
 typedef struct OptiModuleBootstrap {
     uint64_t    magic;                  /* OPTI_BOOTSTRAP_MAGIC */

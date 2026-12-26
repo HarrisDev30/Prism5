@@ -2093,7 +2093,7 @@ size_t opti_inject_emit_force120_cfg_hook(uint8_t *buf, size_t cap, uint64_t dat
  * Ensures every hardcoded struct offset in opti_inject_emit_early_reg_hook()
  * matches OptiEarlySwapData bit-for-bit on x86-64 / PS5.
  */
-_Static_assert(sizeof(OptiEarlySwapData) == 208u, "OptiEarlySwapData must be 208 bytes");
+_Static_assert(sizeof(OptiEarlySwapData) == 272u, "OptiEarlySwapData must be 272 bytes");
 _Static_assert(offsetof(OptiEarlySwapData, orig_fn) == 0x00u, "orig_fn offset");
 _Static_assert(offsetof(OptiEarlySwapData, magic) == 0x08u, "magic offset");
 _Static_assert(offsetof(OptiEarlySwapData, calls_seen) == 0x0Cu, "calls_seen offset");
@@ -2107,6 +2107,7 @@ _Static_assert(offsetof(OptiEarlySwapData, buf0_metadata) == 0x68u, "buf0_metada
 _Static_assert(offsetof(OptiEarlySwapData, buf0_rsv0) == 0x70u, "buf0_rsv0 offset");
 _Static_assert(offsetof(OptiEarlySwapData, buf0_rsv1) == 0x78u, "buf0_rsv1 offset");
 _Static_assert(offsetof(OptiEarlySwapData, attr80) == 0x80u, "attr80 offset");
+_Static_assert(offsetof(OptiEarlySwapData, buf_meta) == 0xD0u, "buf_meta offset");
 
 /*
  * XOM-safe pre-boot sceVideoOutRegisterBuffers2 GOT capture stub:
@@ -2188,7 +2189,7 @@ size_t opti_inject_emit_early_reg_hook(uint8_t *buf, size_t cap, uint64_t data_v
     ab_u8(&b, 0x48u); ab_u8(&b, 0x8Bu); ab_u8(&b, 0x41u); ab_u8(&b, 0x18u); /* mov rax, [rcx+0x18] */
     ab_u8(&b, 0x49u); ab_u8(&b, 0x89u); ab_u8(&b, 0x43u); ab_u8(&b, 0x78u); /* mov [r11+0x78], rax */
 
-    /* Copy buf_va[0..r10d-1] from buffers[i].data (stride 32 bytes = i << 5) */
+    /* Copy buf_va[0..r10d-1] and buf_meta[0..r10d-1] from buffers[i] (stride 32 bytes = i << 5) */
     ab_u8(&b, 0x31u); ab_u8(&b, 0xC0u);                                     /* xor eax, eax */
     lbl_buf_loop = b.len;
     ab_u8(&b, 0x49u); ab_u8(&b, 0x89u); ab_u8(&b, 0xC4u);                   /* mov r12, rax */
@@ -2196,6 +2197,12 @@ size_t opti_inject_emit_early_reg_hook(uint8_t *buf, size_t cap, uint64_t data_v
     ab_u8(&b, 0x4Eu); ab_u8(&b, 0x8Bu); ab_u8(&b, 0x24u); ab_u8(&b, 0x21u); /* mov r12, [rcx+r12] */
     ab_u8(&b, 0x4Du); ab_u8(&b, 0x89u); ab_u8(&b, 0x64u); ab_u8(&b, 0xC3u);
     ab_u8(&b, 0x28u);                                                       /* mov [r11+rax*8+0x28], r12 */
+    ab_u8(&b, 0x49u); ab_u8(&b, 0x89u); ab_u8(&b, 0xC4u);                   /* mov r12, rax */
+    ab_u8(&b, 0x49u); ab_u8(&b, 0xC1u); ab_u8(&b, 0xE4u); ab_u8(&b, 0x05u); /* shl r12, 5 */
+    ab_u8(&b, 0x4Eu); ab_u8(&b, 0x8Bu); ab_u8(&b, 0x64u); ab_u8(&b, 0x21u);
+    ab_u8(&b, 0x08u);                                                       /* mov r12, [rcx+r12+8] */
+    ab_u8(&b, 0x4Du); ab_u8(&b, 0x89u); ab_u8(&b, 0xA4u); ab_u8(&b, 0xC3u);
+    ab_u32(&b, 0xD0u);                                                      /* mov [r11+rax*8+0xD0], r12 */
     ab_u8(&b, 0xFFu); ab_u8(&b, 0xC0u);                                     /* inc eax */
     ab_u8(&b, 0x44u); ab_u8(&b, 0x39u); ab_u8(&b, 0xD0u);                   /* cmp eax, r10d */
     ab_u8(&b, 0x0Fu); ab_u8(&b, 0x8Cu); j_buf_loop = b.len; ab_u32(&b, 0u); /* jl .buf_loop */

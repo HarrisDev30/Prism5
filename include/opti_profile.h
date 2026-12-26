@@ -31,6 +31,7 @@ extern "C" {
 #define OPTI_PROFILE_MAX_FINGERPRINTS 8u
 #define OPTI_PROFILE_MAX_SIGS         8u
 #define OPTI_PROFILE_MAX_DESC_CHAIN   4u
+#define OPTI_PROFILE_MAX_DRS_CHAIN    4u
 
 /* =========================================================================
  * Byte-Verified Memory Patch Entry
@@ -133,6 +134,22 @@ typedef struct OptiVtableHookSpec {
 } OptiVtableHookSpec;
 
 /* =========================================================================
+ * Profile-Driven Real-Time DRS / Render-Resolution Override Spec
+ * ========================================================================= */
+typedef struct OptiDrsOverrideSpec {
+    uint8_t  enabled;
+    uint8_t  scale_is_percent;   /* 0 = 0.25..1.0 fraction, 1 = 25.0..100.0 percent */
+    uint8_t  ptr_chain_len;      /* 0..OPTI_PROFILE_MAX_DRS_CHAIN derefs from eboot_base + ptr_base_rva */
+    uint8_t  _pad;
+    uint64_t ptr_base_rva;       /* Static global pointer RVA (when ptr_chain_len > 0) */
+    uint32_t ptr_chain_off[OPTI_PROFILE_MAX_DRS_CHAIN];
+    uint64_t min_scale_rva;      /* RVA (if ptr_chain_len == 0) or struct offset (if > 0) */
+    uint64_t max_scale_rva;      /* RVA (if ptr_chain_len == 0) or struct offset (if > 0) */
+    uint64_t fixed_scale_rva;    /* Optional RVA / struct offset for single fixed scale */
+    uint64_t enable_rva;         /* Optional RVA / struct offset for DRS enable byte (1=on, 0=off) */
+} OptiDrsOverrideSpec;
+
+/* =========================================================================
  * Complete Game Profile Schema
  * ========================================================================= */
 typedef struct OptiProfile {
@@ -173,8 +190,9 @@ typedef struct OptiProfile {
     char     ue_cvar_drs_min[64];
     char     ue_cvar_drs_max[64];
 
-    /* Profile-driven hooks, fingerprints, signatures & byte-verified patches */
-    OptiVtableHookSpec vtable_hook;
+    /* Profile-driven hooks, DRS override, fingerprints, signatures & byte-verified patches */
+    OptiVtableHookSpec  vtable_hook;
+    OptiDrsOverrideSpec drs_override;
     OptiFingerprint    fingerprints[OPTI_PROFILE_MAX_FINGERPRINTS];
     uint32_t           fingerprint_count;
     OptiSigRule        sigs[OPTI_PROFILE_MAX_SIGS];
@@ -199,6 +217,18 @@ int  opti_profile_matches_title(const OptiProfile *prof, const char *title_id);
  * Returns 1 if safe, 0 if rejected.
  */
 int  opti_profile_validate_title_id(const char *title_id);
+
+/*
+ * Apply a profile's [drs_override] real-time render-resolution / DRS scales
+ * in-process using safe memory reads/writes. Returns 0 on success, -1 if
+ * disabled, unconfigured, or target pointers are not yet initialized.
+ */
+int  opti_profile_apply_drs_override(const OptiProfile *prof,
+                                     uint64_t           eboot_base,
+                                     float              min_pct,
+                                     float              max_pct,
+                                     float              fixed_pct,
+                                     OptiDrsState      *drs_out);
 
 #ifdef __cplusplus
 }

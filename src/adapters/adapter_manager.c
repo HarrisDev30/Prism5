@@ -27,6 +27,7 @@ typedef struct OptiAdapterManagerState {
     size_t             count;
     const OptiAdapter *active;
     const OptiAdapter *companion_drs; /* Optional UE DRS companion for PSSR/FSR2/Probe titles */
+    OptiDrsState       profile_drs;   /* Profile-driven [drs_override] state */
     char               last_fp_log_sig[128];
     char               last_log_sig[192];
 } OptiAdapterManagerState;
@@ -407,6 +408,7 @@ int opti_adapter_install_active(OptiAdapterContext *ctx) {
         if (cand->install(ctx) == 0) {
             size_t k;
             g_mgr.active = cand;
+            memset(&g_mgr.profile_drs, 0, sizeof(g_mgr.profile_drs));
             rc           = 0;
             diag         = opti_mgr_adapter_diag(cand->kind);
             if (tidx >= 0) {
@@ -489,6 +491,7 @@ void opti_adapter_uninstall_active(OptiAdapterContext *ctx) {
         g_mgr.active->uninstall(ctx);
         g_mgr.active = NULL;
     }
+    memset(&g_mgr.profile_drs, 0, sizeof(g_mgr.profile_drs));
 }
 
 const OptiAdapter *opti_adapter_get_active(void) {
@@ -530,6 +533,14 @@ int opti_adapter_apply_drs(OptiAdapterContext *ctx,
     if (g_mgr.companion_drs && g_mgr.companion_drs->apply_drs) {
         return g_mgr.companion_drs->apply_drs(ctx, min_pct, max_pct, fixed_pct);
     }
+    if (ctx->active_profile && ctx->active_profile->drs_override.enabled) {
+        return opti_profile_apply_drs_override(ctx->active_profile,
+                                               ctx->eboot_base,
+                                               min_pct,
+                                               max_pct,
+                                               fixed_pct,
+                                               &g_mgr.profile_drs);
+    }
     return -1;
 }
 
@@ -544,6 +555,10 @@ int opti_adapter_query_drs(OptiAdapterContext *ctx, OptiDrsState *out) {
     }
     if (g_mgr.companion_drs && g_mgr.companion_drs->query_drs) {
         return g_mgr.companion_drs->query_drs(ctx, out);
+    }
+    if (g_mgr.profile_drs.supported) {
+        *out = g_mgr.profile_drs;
+        return 0;
     }
     return -1;
 }

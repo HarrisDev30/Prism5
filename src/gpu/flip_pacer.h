@@ -364,7 +364,8 @@ typedef struct OptiFlipPacer {
     int32_t             swap_start_index;   /* Game's set start_index */
     int32_t             swap_category;      /* Game's set category */
     void               *game_swap_va[OPTI_FLIP_MAX_SWAP_BUFS];
-    void               *game_buf0_metadata; /* Mirrored onto our FG buffers for FW 13.00+ parity */
+    void               *game_swap_meta_va[OPTI_FLIP_MAX_SWAP_BUFS];
+    void               *game_buf0_metadata; /* Mirrored onto non-DCC FG buffers for FW 13.00+ parity */
     void               *game_buf0_rsv0;
     void               *game_buf0_rsv1;
     OptiGfx10Desc       game_swap_descs[OPTI_FLIP_MAX_SWAP_BUFS];

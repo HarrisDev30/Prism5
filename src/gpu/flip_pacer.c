@@ -1474,6 +1474,16 @@ static void pacer_build_swap_descs_locked(OptiFlipPacer *p,
             opti_tsharp_build_scanout(p->game_swap_descs[i].words,
                                       (uint64_t)(uintptr_t)p->game_swap_va[i],
                                       w, h, hdr ? 1 : 0, tiled ? 1 : 0);
+            if (p->game_swap_meta_va[i] != NULL) {
+                const uint64_t m = (uint64_t)(uintptr_t)p->game_swap_meta_va[i];
+                if (m >= UINT64_C(0x10000)) {
+                    /* GFX10/RDNA2 read-only DCC SRV: bit 21 = COMPRESSION_EN,
+                     * word6[31:24] = META_DATA_ADDRESS_LO, word7 = META_DATA_ADDRESS_HI. */
+                    p->game_swap_descs[i].words[6] =
+                        (1u << 21) | (uint32_t)(((m >> 8) & 0xFFu) << 24);
+                    p->game_swap_descs[i].words[7] = (uint32_t)(m >> 16);
+                }
+            }
             p->game_swap_descs[i].desc_addr = (uint64_t)(uintptr_t)p->game_swap_va[i];
             p->game_swap_descs[i].valid     = 1u;
         }
@@ -2085,15 +2095,30 @@ static int pacer_register_separate_fg_set(OptiFlipPacer       *p,
                                       : OPTI_FLIP_SCANOUT_MIN);
         for (;;) {
             const int32_t *starts = (try_cnt >= OPTI_FLIP_SCANOUT_COUNT) ? k_starts_6 : k_starts_4;
+            const int strip_dcc = (p->game_buf0_metadata != NULL) ? 1 : 0;
             memset(vbufs, 0, sizeof(vbufs));
             for (k = 0; k < (int)try_cnt; ++k) {
-                /* Mirror game buffer 0 metadata & reserved fields for FW 13.00+ parity */
+                /* Mirror game buffer 0 metadata & reserved fields ONLY when non-DCC;
+                 * Prism5 scanout buffers are uncompressed 64KB_R_X tiled and must NOT
+                 * inherit a game's DCC metadata VA or DCC attr80 flags. */
                 vbufs[k].data      = p->scanout_va[k];
-                vbufs[k].metadata  = p->game_buf0_metadata;
-                vbufs[k].reserved0 = p->game_buf0_rsv0;
-                vbufs[k].reserved1 = p->game_buf0_rsv1;
+                vbufs[k].metadata  = strip_dcc ? NULL : p->game_buf0_metadata;
+                vbufs[k].reserved0 = strip_dcc ? NULL : p->game_buf0_rsv0;
+                vbufs[k].reserved1 = strip_dcc ? NULL : p->game_buf0_rsv1;
             }
             memcpy(attr_copy, attr80, OPTI_VIDEO_OUT_ATTR_BYTES);
+            if (strip_dcc && p->ops.vo_set_buf_attr2 != NULL) {
+                const uint64_t fmt =
+                    p->scanout_hdr ? OPTI_VIDEO_OUT_FMT_HDR10 : OPTI_VIDEO_OUT_FMT_SDR;
+                p->ops.vo_set_buf_attr2(attr_copy,
+                                        fmt,
+                                        OPTI_VIDEO_OUT_TILING_TILE,
+                                        p->scanout_width,
+                                        p->scanout_height,
+                                        0u,
+                                        0u,
+                                        0u);
+            }
 
             for (k = 0; k < 3; ++k) {
                 if (k_sets[k] == p->swap_set_index) {
@@ -6238,7 +6263,8 @@ static void pacer_capture_swapchain_locked(OptiFlipPacer            *p,
 
     pacer_desc_write_begin(p);
     for (i = 0u; i < OPTI_FLIP_MAX_SWAP_BUFS; ++i) {
-        p->game_swap_va[i] = (i < n_cap) ? gb[i].data : NULL;
+        p->game_swap_va[i]      = (i < n_cap) ? gb[i].data : NULL;
+        p->game_swap_meta_va[i] = (i < n_cap) ? gb[i].metadata : NULL;
     }
     p->swap_buf_count     = n_cap;
     p->swap_set_index     = set_index;
@@ -6608,7 +6634,12 @@ int opti_flip_pacer_seed_early_swapchain(OptiFlipPacer           *p,
         n_cap = ((uint32_t)count > OPTI_FLIP_MAX_SWAP_BUFS) ? OPTI_FLIP_MAX_SWAP_BUFS : (uint32_t)count;
         pacer_desc_write_begin(p);
         for (i = 0u; i < OPTI_FLIP_MAX_SWAP_BUFS; ++i) {
-            p->game_swap_va[i] = (i < n_cap) ? (void *)(uintptr_t)early->buf_va[i] : NULL;
+            p->game_swap_va[i]      = (i < n_cap) ? (void *)(uintptr_t)early->buf_va[i] : NULL;
+            p->game_swap_meta_va[i] = (i < n_cap)
+                                          ? (void *)(uintptr_t)(early->buf_meta[i]
+                                                                    ? early->buf_meta[i]
+                                                                    : (i == 0u ? early->buf0_metadata : 0u))
+                                          : NULL;
         }
         p->swap_buf_count     = n_cap;
         p->swap_set_index     = early->set_index;

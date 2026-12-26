@@ -1710,13 +1710,13 @@ static void opti_parse_title_id_list(OptiProfile *out, const char *val) {
     }
 }
 
-static void opti_parse_desc_chain(OptiVtableHookSpec *vt, const char *val) {
+static void opti_parse_u32_chain(uint32_t *out_arr, uint8_t *out_len, uint8_t max_len, const char *val) {
     char  buf[128];
     char *p;
     opti_copy_str(buf, sizeof(buf), val);
-    vt->desc_chain_len = 0u;
-    p                  = buf;
-    while (*p && vt->desc_chain_len < OPTI_PROFILE_MAX_DESC_CHAIN) {
+    *out_len = 0u;
+    p        = buf;
+    while (*p && *out_len < max_len) {
         char    *comma = strchr(p, ',');
         char    *tok;
         uint64_t off = 0u;
@@ -1725,7 +1725,7 @@ static void opti_parse_desc_chain(OptiVtableHookSpec *vt, const char *val) {
         }
         tok = opti_trim_inplace(p);
         if (tok[0] != '\0' && opti_parse_u64(tok, &off) == 0) {
-            vt->desc_chain_off[vt->desc_chain_len++] = (uint32_t)off;
+            out_arr[(*out_len)++] = (uint32_t)off;
         }
         if (!comma) {
             break;
@@ -1741,6 +1741,7 @@ int opti_profile_parse_ini(const char *text, size_t len, OptiProfile *out) {
         SEC_DEFAULTS,
         SEC_UE,
         SEC_VTABLE,
+        SEC_DRS_OVERRIDE,
         SEC_FINGERPRINT,
         SEC_SIG,
         SEC_PATCH
@@ -1806,6 +1807,8 @@ int opti_profile_parse_ini(const char *text, size_t len, OptiProfile *out) {
             } else if (opti_strcasecmp_local(s, "vtable_hook") == 0 ||
                        opti_strcasecmp_local(s, "inject") == 0) {
                 sec = SEC_VTABLE;
+            } else if (opti_strcasecmp_local(s, "drs_override") == 0) {
+                sec = SEC_DRS_OVERRIDE;
             } else if (strncmp(s, "fingerprint.", 12) == 0) {
                 uint64_t idx = 0u;
                 if (opti_parse_u64(s + 12, &idx) == 0 && idx < OPTI_PROFILE_MAX_FINGERPRINTS) {
@@ -1952,7 +1955,10 @@ int opti_profile_parse_ini(const char *text, size_t len, OptiProfile *out) {
                     } else if (opti_strcasecmp_local(k, "input_fov_off") == 0 && opti_parse_u64(v, &u64) == 0) {
                         out->vtable_hook.input_fov_off = (uint32_t)u64;
                     } else if (opti_strcasecmp_local(k, "desc_chain") == 0) {
-                        opti_parse_desc_chain(&out->vtable_hook, v);
+                        opti_parse_u32_chain(out->vtable_hook.desc_chain_off,
+                                             &out->vtable_hook.desc_chain_len,
+                                             OPTI_PROFILE_MAX_DESC_CHAIN,
+                                             v);
                     } else if (opti_strcasecmp_local(k, "active_upscaler_rva") == 0 && opti_parse_u64(v, &u64) == 0) {
                         out->vtable_hook.active_upscaler_rva = u64;
                     } else if (opti_strcasecmp_local(k, "primary_vtable_rva") == 0 && opti_parse_u64(v, &u64) == 0) {
@@ -2010,6 +2016,29 @@ int opti_profile_parse_ini(const char *text, size_t len, OptiProfile *out) {
                         out->vtable_hook.dcb_arg_index = (uint8_t)u64;
                     } else if (opti_strcasecmp_local(k, "dcb_off") == 0 && opti_parse_u64(v, &u64) == 0) {
                         out->vtable_hook.dcb_off = (uint32_t)u64;
+                    }
+                    break;
+
+                case SEC_DRS_OVERRIDE:
+                    if (opti_strcasecmp_local(k, "enabled") == 0 && opti_parse_u64(v, &u64) == 0) {
+                        out->drs_override.enabled = u64 ? 1u : 0u;
+                    } else if (opti_strcasecmp_local(k, "scale_is_percent") == 0 && opti_parse_u64(v, &u64) == 0) {
+                        out->drs_override.scale_is_percent = u64 ? 1u : 0u;
+                    } else if (opti_strcasecmp_local(k, "ptr_base_rva") == 0 && opti_parse_u64(v, &u64) == 0) {
+                        out->drs_override.ptr_base_rva = u64;
+                    } else if (opti_strcasecmp_local(k, "ptr_chain") == 0) {
+                        opti_parse_u32_chain(out->drs_override.ptr_chain_off,
+                                             &out->drs_override.ptr_chain_len,
+                                             OPTI_PROFILE_MAX_DRS_CHAIN,
+                                             v);
+                    } else if (opti_strcasecmp_local(k, "min_scale_rva") == 0 && opti_parse_u64(v, &u64) == 0) {
+                        out->drs_override.min_scale_rva = u64;
+                    } else if (opti_strcasecmp_local(k, "max_scale_rva") == 0 && opti_parse_u64(v, &u64) == 0) {
+                        out->drs_override.max_scale_rva = u64;
+                    } else if (opti_strcasecmp_local(k, "fixed_scale_rva") == 0 && opti_parse_u64(v, &u64) == 0) {
+                        out->drs_override.fixed_scale_rva = u64;
+                    } else if (opti_strcasecmp_local(k, "enable_rva") == 0 && opti_parse_u64(v, &u64) == 0) {
+                        out->drs_override.enable_rva = u64;
                     }
                     break;
 
@@ -2320,7 +2349,48 @@ int opti_profile_serialize_ini(const OptiProfile *prof, char *buf, size_t buf_si
         if (opti_sb_append(buf, buf_size, &pos, "\n") != 0) {
             return -1;
         }
-    } else if (prof->vtable_hook.flip_stub_rva != 0u || prof->vtable_hook.flip_got_rva != 0u ||
+    }
+    if (prof->drs_override.enabled) {
+        const OptiDrsOverrideSpec *drs = &prof->drs_override;
+        snprintf(line, sizeof(line),
+                 "[drs_override]\n"
+                 "enabled = %u\n"
+                 "scale_is_percent = %u\n"
+                 "ptr_base_rva = 0x%llx\n"
+                 "min_scale_rva = 0x%llx\n"
+                 "max_scale_rva = 0x%llx\n"
+                 "fixed_scale_rva = 0x%llx\n"
+                 "enable_rva = 0x%llx\n",
+                 (unsigned)drs->enabled,
+                 (unsigned)drs->scale_is_percent,
+                 (unsigned long long)drs->ptr_base_rva,
+                 (unsigned long long)drs->min_scale_rva,
+                 (unsigned long long)drs->max_scale_rva,
+                 (unsigned long long)drs->fixed_scale_rva,
+                 (unsigned long long)drs->enable_rva);
+        if (opti_sb_append(buf, buf_size, &pos, line) != 0) {
+            return -1;
+        }
+        if (drs->ptr_chain_len > 0u) {
+            if (opti_sb_append(buf, buf_size, &pos, "ptr_chain = ") != 0) {
+                return -1;
+            }
+            for (i = 0u; i < drs->ptr_chain_len && i < OPTI_PROFILE_MAX_DRS_CHAIN; ++i) {
+                snprintf(line, sizeof(line), i == 0u ? "0x%x" : ", 0x%x", (unsigned)drs->ptr_chain_off[i]);
+                if (opti_sb_append(buf, buf_size, &pos, line) != 0) {
+                    return -1;
+                }
+            }
+            if (opti_sb_append(buf, buf_size, &pos, "\n") != 0) {
+                return -1;
+            }
+        }
+        if (opti_sb_append(buf, buf_size, &pos, "\n") != 0) {
+            return -1;
+        }
+    }
+    if (!prof->vtable_hook.enabled &&
+        (prof->vtable_hook.flip_stub_rva != 0u || prof->vtable_hook.flip_got_rva != 0u ||
                prof->vtable_hook.flip_is_agc_dcb != 0u ||
                prof->vtable_hook.reg_bufs_stub_rva != 0u || prof->vtable_hook.reg_bufs_got_rva != 0u) {
         if (opti_sb_append(buf, buf_size, &pos, "[inject]\n") != 0) {
@@ -3633,6 +3703,87 @@ static int opti_profile_adapter_apply_drs(OptiAdapterContext *ctx,
         in_reset == 0u && pending == 0u) {
         uint8_t one = 1u;
         (void)opti_mem_write_safe(ctx->eboot_base + g_prof_hook.spec.reset_pending_rva, &one, 1u);
+    }
+    return 0;
+}
+
+int opti_profile_apply_drs_override(const OptiProfile *prof,
+                                    uint64_t           eboot_base,
+                                    float              min_pct,
+                                    float              max_pct,
+                                    float              fixed_pct,
+                                    OptiDrsState      *drs_out) {
+    const OptiDrsOverrideSpec *spec;
+    uint64_t                   base_addr;
+    float                      c_min;
+    float                      c_max;
+    float                      c_cur;
+    float                      w_min;
+    float                      w_max;
+    float                      w_cur;
+    int                        wrote = 0;
+
+    if (!prof || !prof->drs_override.enabled || eboot_base == 0u) {
+        return -1;
+    }
+    spec  = &prof->drs_override;
+    c_min = opti_clampf(min_pct, 25.0f, 100.0f);
+    c_max = opti_clampf(max_pct, c_min, 100.0f);
+    c_cur = (fixed_pct > 0.0f) ? opti_clampf(fixed_pct, 25.0f, 100.0f) : c_max;
+    if (fixed_pct > 0.0f) {
+        c_min = c_cur;
+        c_max = c_cur;
+    }
+
+    base_addr = eboot_base;
+    if (spec->ptr_base_rva != 0u) {
+        uint64_t ptr = 0u;
+        uint8_t  i;
+        if (opti_mem_read_safe(eboot_base + spec->ptr_base_rva, &ptr, sizeof(ptr)) != 0 || ptr < 0x10000ull) {
+            return -1;
+        }
+        for (i = 0u; i < spec->ptr_chain_len && i < OPTI_PROFILE_MAX_DRS_CHAIN; ++i) {
+            uint64_t next_ptr = 0u;
+            if (opti_mem_read_safe(ptr + spec->ptr_chain_off[i], &next_ptr, sizeof(next_ptr)) != 0 ||
+                next_ptr < 0x10000ull) {
+                return -1;
+            }
+            ptr = next_ptr;
+        }
+        base_addr = ptr;
+    }
+
+    w_min = spec->scale_is_percent ? c_min : (c_min * 0.01f);
+    w_max = spec->scale_is_percent ? c_max : (c_max * 0.01f);
+    w_cur = spec->scale_is_percent ? c_cur : (c_cur * 0.01f);
+
+    if (spec->enable_rva != 0u) {
+        uint8_t en = (fixed_pct > 0.0f) ? 0u : 1u;
+        if (opti_mem_write_safe(base_addr + spec->enable_rva, &en, sizeof(en)) == 0) {
+            wrote = 1;
+        }
+    }
+    if (spec->min_scale_rva != 0u &&
+        opti_mem_write_safe(base_addr + spec->min_scale_rva, &w_min, sizeof(w_min)) == 0) {
+        wrote = 1;
+    }
+    if (spec->max_scale_rva != 0u &&
+        opti_mem_write_safe(base_addr + spec->max_scale_rva, &w_max, sizeof(w_max)) == 0) {
+        wrote = 1;
+    }
+    if (spec->fixed_scale_rva != 0u &&
+        opti_mem_write_safe(base_addr + spec->fixed_scale_rva, &w_cur, sizeof(w_cur)) == 0) {
+        wrote = 1;
+    }
+    if (!wrote) {
+        return -1;
+    }
+    if (drs_out) {
+        drs_out->supported          = 1u;
+        drs_out->active             = 1u;
+        drs_out->min_screen_pct     = c_min;
+        drs_out->max_screen_pct     = c_max;
+        drs_out->current_screen_pct = c_cur;
     }
     return 0;
 }

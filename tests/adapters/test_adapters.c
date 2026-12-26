@@ -298,6 +298,42 @@ static OPTI_TEST_NOINLINE void test_ini_roundtrip_and_malformed_patch(void) {
         assert(p2.vtable_hook.reg_bufs_stub_rva == 0x333400ull);
         assert(p2.vtable_hook.reg_bufs_got_rva == 0x777800ull);
     }
+    /* [drs_override] roundtrip */
+    {
+        const char *drs_ini =
+            "[profile]\n"
+            "id = drs-test\n"
+            "title_ids = PPSA22224\n"
+            "[drs_override]\n"
+            "enabled = 1\n"
+            "scale_is_percent = 0\n"
+            "ptr_base_rva = 0x123400\n"
+            "ptr_chain = 0x10, 0xeb8\n"
+            "min_scale_rva = 0x18\n"
+            "max_scale_rva = 0x10\n"
+            "fixed_scale_rva = 0x14\n"
+            "enable_rva = 0x04\n";
+        OptiProfile p1, p2;
+        assert(opti_profile_parse_ini(drs_ini, strlen(drs_ini), &p1) == 0);
+        assert(p1.drs_override.enabled == 1u);
+        assert(p1.drs_override.scale_is_percent == 0u);
+        assert(p1.drs_override.ptr_base_rva == 0x123400ull);
+        assert(p1.drs_override.ptr_chain_len == 2u);
+        assert(p1.drs_override.ptr_chain_off[0] == 0x10u);
+        assert(p1.drs_override.ptr_chain_off[1] == 0xeb8u);
+        assert(p1.drs_override.min_scale_rva == 0x18ull);
+        assert(p1.drs_override.max_scale_rva == 0x10ull);
+        assert(p1.drs_override.fixed_scale_rva == 0x14ull);
+        assert(p1.drs_override.enable_rva == 0x04ull);
+        n = opti_profile_serialize_ini(&p1, buf, sizeof(buf));
+        assert(n > 64);
+        assert(opti_profile_parse_ini(buf, (size_t)n, &p2) == 0);
+        assert(p2.drs_override.enabled == 1u);
+        assert(p2.drs_override.ptr_base_rva == 0x123400ull);
+        assert(p2.drs_override.ptr_chain_len == 2u);
+        assert(p2.drs_override.ptr_chain_off[1] == 0xeb8u);
+        assert(p2.drs_override.max_scale_rva == 0x10ull);
+    }
     printf("[PASS] test_ini_roundtrip_and_malformed_patch\n");
 }
 
