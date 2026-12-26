@@ -2157,13 +2157,23 @@ prepare_swap_fg:
                     if (st[0] && strstr(st, "unavailable")) {
                         set_preserved_frames_reason(pipe->last_degradation_reason,
                                                     sizeof(pipe->last_degradation_reason), st);
-                    } else if (have_swap && (swap_w != OPTI_LSFG4_FRAME_W || swap_h != OPTI_LSFG4_FRAME_H)) {
-                        char mismatch[96];
-                        snprintf(mismatch, sizeof(mismatch),
-                                 "LSFG 4 needs 3840x2160 swapchain (got %ux%u)",
-                                 (unsigned)swap_w, (unsigned)swap_h);
-                        set_preserved_frames_reason(pipe->last_degradation_reason,
-                                                    sizeof(pipe->last_degradation_reason), mismatch);
+                    } else if (have_swap) {
+                        uint32_t pack_w = OPTI_LSFG4_FRAME_W;
+                        uint32_t pack_h = OPTI_LSFG4_FRAME_H;
+                        unsigned pw = 0u, ph = 0u;
+                        if (sscanf(st, "LSFG4: ready (%ux%u", &pw, &ph) == 2 && pw > 0u && ph > 0u) {
+                            pack_w = (uint32_t)pw;
+                            pack_h = (uint32_t)ph;
+                        }
+                        if (swap_w != pack_w || swap_h != pack_h) {
+                            char mismatch[96];
+                            snprintf(mismatch, sizeof(mismatch),
+                                     "LSFG 4 needs %ux%u swapchain (got %ux%u)",
+                                     (unsigned)pack_w, (unsigned)pack_h,
+                                     (unsigned)swap_w, (unsigned)swap_h);
+                            set_preserved_frames_reason(pipe->last_degradation_reason,
+                                                        sizeof(pipe->last_degradation_reason), mismatch);
+                        }
                     }
                     if (fg_cfg.fg_hud_protect != 0u) {
                         if (!pipe->lsfg_hud_logged) {

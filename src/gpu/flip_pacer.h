@@ -444,6 +444,12 @@ typedef struct OptiFlipPacer {
     volatile uint64_t   lsfg_ready_gen;     /* Published generation available to claim (0=none) */
     volatile uint64_t   lsfg_consumed_gen;  /* Last generation retired by a flip/worker */
     volatile uint32_t   lsfg_claims;        /* Active claimed generations protecting slot storage */
+    volatile uint32_t   stat_lsfg_defer_ready;   /* begin_lsfg_update blocked by unconsumed ready gen */
+    volatile uint32_t   stat_lsfg_defer_claim;   /* begin_lsfg_update blocked by active claim */
+    volatile uint32_t   stat_lsfg_defer_readers; /* begin_lsfg_update blocked by swap_fg_readers */
+    volatile uint32_t   stat_lsfg_defer_vo;      /* begin_lsfg_update blocked by vo_submit_pending */
+    volatile uint32_t   stat_lsfg_claims_ok;     /* LSFG generations successfully submitted */
+    volatile uint32_t   stat_lsfg_claims_drop;   /* LSFG generations retired via fail_passthrough */
     uint64_t            swap_fg_lsfg_gen[OPTI_FLIP_MAX_SWAP_BUFS][OPTI_FLIP_SWAP_FG_ROTATIONS];
     uint8_t             swap_fg_large[OPTI_FLIP_MAX_SWAP_BUFS][OPTI_FLIP_SWAP_FG_ROTATIONS];
     uint8_t             swap_fg_adds[OPTI_FLIP_MAX_SWAP_BUFS][OPTI_FLIP_SWAP_FG_ROTATIONS];

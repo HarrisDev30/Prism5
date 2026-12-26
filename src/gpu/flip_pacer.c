@@ -2997,6 +2997,9 @@ static void pacer_vo_submit_swap_fg_worker(OptiFlipPacer *p,
             __atomic_fetch_sub(&p->vo_submit_pending, 1, __ATOMIC_SEQ_CST);
         }
         __atomic_fetch_add(&p->stat_flip_fg_injected, 1u, __ATOMIC_RELAXED);
+        if (lsfg_gen != 0u) {
+            __atomic_fetch_add(&p->stat_lsfg_claims_ok, 1u, __ATOMIC_RELAXED);
+        }
         slot->lsfg_gen = 0u;
         pacer_lsfg_retire_claim(p, lsfg_gen);
         if (!p->cfg.flip_is_agc_dcb && p->ops.agc_suspend_point) {
@@ -3006,6 +3009,9 @@ static void pacer_vo_submit_swap_fg_worker(OptiFlipPacer *p,
     }
 
 fail_passthrough:
+    if (p && lsfg_gen != 0u) {
+        __atomic_fetch_add(&p->stat_lsfg_claims_drop, 1u, __ATOMIC_RELAXED);
+    }
     if (holding_rdr) {
         __atomic_fetch_sub(&p->swap_fg_readers, 1, __ATOMIC_SEQ_CST);
     }
@@ -4204,11 +4210,23 @@ int opti_flip_pacer_begin_lsfg_update(OptiFlipPacer *p) {
      * draining). Defer without spinning or clearing so the hook can always
      * read its block. A legacy (non-LSFG) ready block may be replaced when the
      * active generator switches to LSFG. */
-    if (__atomic_load_n(&p->lsfg_ready_gen, __ATOMIC_SEQ_CST) != 0u ||
-        __atomic_load_n(&p->lsfg_claims, __ATOMIC_SEQ_CST) != 0u ||
-        __atomic_load_n(&p->swap_fg_readers, __ATOMIC_SEQ_CST) > 0 ||
-        __atomic_load_n(&p->vo_submit_pending, __ATOMIC_SEQ_CST) != 0u ||
-        __atomic_load_n(&p->reconfig_in_progress, __ATOMIC_ACQUIRE) != 0u) {
+    if (__atomic_load_n(&p->lsfg_ready_gen, __ATOMIC_SEQ_CST) != 0u) {
+        __atomic_fetch_add(&p->stat_lsfg_defer_ready, 1u, __ATOMIC_RELAXED);
+        return 0;
+    }
+    if (__atomic_load_n(&p->lsfg_claims, __ATOMIC_SEQ_CST) != 0u) {
+        __atomic_fetch_add(&p->stat_lsfg_defer_claim, 1u, __ATOMIC_RELAXED);
+        return 0;
+    }
+    if (__atomic_load_n(&p->swap_fg_readers, __ATOMIC_SEQ_CST) > 0) {
+        __atomic_fetch_add(&p->stat_lsfg_defer_readers, 1u, __ATOMIC_RELAXED);
+        return 0;
+    }
+    if (__atomic_load_n(&p->vo_submit_pending, __ATOMIC_SEQ_CST) != 0u) {
+        __atomic_fetch_add(&p->stat_lsfg_defer_vo, 1u, __ATOMIC_RELAXED);
+        return 0;
+    }
+    if (__atomic_load_n(&p->reconfig_in_progress, __ATOMIC_ACQUIRE) != 0u) {
         return 0;
     }
     {

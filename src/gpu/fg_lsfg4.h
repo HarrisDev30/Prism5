@@ -123,6 +123,7 @@ uint32_t   opti_lsfg4_max_adds(const OptiLsfg4 *s);
 uint64_t   opti_lsfg4_work_bytes(const OptiLsfg4 *s);
 uint64_t   opti_lsfg4_fixed_bytes(const OptiLsfg4 *s);
 uint32_t   opti_lsfg4_file_bytes(const OptiLsfg4 *s);
+void       opti_lsfg4_frame_size(const OptiLsfg4 *s, uint32_t *w_out, uint32_t *h_out);
 void       opti_lsfg4_run_stats(const OptiLsfg4 *s, uint64_t *steps, uint64_t *restarts);
 
 /* One logical real frame can have several swapchain-buffer/scanout-rotation

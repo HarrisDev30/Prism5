@@ -1175,7 +1175,7 @@ static int fg_lsfg_desc_to_image(const OptiGfx10Desc *d,
                                  uint8_t              swap_hdr,
                                  struct ng_image     *out) {
     uint64_t addr;
-    if (!d || !out || !d->valid || w != OPTI_LSFG4_FRAME_W || h != OPTI_LSFG4_FRAME_H) {
+    if (!d || !out || !d->valid || w == 0u || h == 0u) {
         return -1;
     }
     if (opti_tsharp_width(d->words) != w || opti_tsharp_height(d->words) != h) {
@@ -1225,11 +1225,17 @@ static uint32_t fg_lsfg_prepare_swapchain_block(OptiFgState           *st,
     if (token == 0u) {
         return 0u;
     }
-    if (swap_w != OPTI_LSFG4_FRAME_W || swap_h != OPTI_LSFG4_FRAME_H) {
-        return 0u;
-    }
     if (!opti_lsfg4_ready(st->lsfg)) {
         return 0u;
+    }
+    {
+        uint32_t pack_w = 0u, pack_h = 0u;
+        opti_lsfg4_frame_size(st->lsfg, &pack_w, &pack_h);
+        if (pack_w == 0u) { pack_w = OPTI_LSFG4_FRAME_W; }
+        if (pack_h == 0u) { pack_h = OPTI_LSFG4_FRAME_H; }
+        if (swap_w != pack_w || swap_h != pack_h) {
+            return 0u;
+        }
     }
     if (fg_lsfg_desc_to_image(prev_swap_desc, swap_w, swap_h, swap_hdr, &older) != 0 ||
         fg_lsfg_desc_to_image(cur_swap_desc, swap_w, swap_h, swap_hdr, &newer) != 0 ||

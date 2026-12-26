@@ -69,6 +69,8 @@ struct OptiLsfg4 {
     char            detail[96];
 
     uint32_t       passes_per_frame;
+    uint32_t       frame_w;
+    uint32_t       frame_h;
     uint32_t       max_words;
     uint32_t       max_adds;
 
@@ -166,6 +168,8 @@ static void lsfg_release_resources(OptiLsfg4 *s) {
     s->step_active     = 0;
     s->force_restart   = 0;
     s->passes_per_frame = 0u;
+    s->frame_w         = 0u;
+    s->frame_h         = 0u;
     s->max_words       = 0u;
     s->max_adds        = 0u;
     s->next_ring_slot  = 0u;
@@ -216,7 +220,9 @@ void opti_lsfg4_format_status(const OptiLsfg4 *s, char *buf, size_t cap) {
     }
     if (s->reason == OPTI_LSFG4_OK) {
         snprintf(buf, cap, "LSFG4: ready (%ux%u, %u passes, work %u MiB, file %u bytes)",
-                 OPTI_LSFG4_FRAME_W, OPTI_LSFG4_FRAME_H, (unsigned)s->passes_per_frame,
+                 (unsigned)(s->frame_w ? s->frame_w : OPTI_LSFG4_FRAME_W),
+                 (unsigned)(s->frame_h ? s->frame_h : OPTI_LSFG4_FRAME_H),
+                 (unsigned)s->passes_per_frame,
                  (unsigned)(s->work_bytes >> 20), (unsigned)s->file_bytes);
     } else {
         snprintf(buf, cap, "LSFG4 unavailable: %s%s%s (%u MiB work available)",
@@ -233,6 +239,10 @@ uint32_t opti_lsfg4_max_adds(const OptiLsfg4 *s)       { return s ? s->max_adds 
 uint64_t opti_lsfg4_work_bytes(const OptiLsfg4 *s)     { return s ? s->work_bytes : 0u; }
 uint64_t opti_lsfg4_fixed_bytes(const OptiLsfg4 *s)    { return s ? s->fixed_bytes : 0u; }
 uint32_t opti_lsfg4_file_bytes(const OptiLsfg4 *s)     { return s ? s->file_bytes : 0u; }
+void opti_lsfg4_frame_size(const OptiLsfg4 *s, uint32_t *w_out, uint32_t *h_out) {
+    if (w_out) { *w_out = s ? s->frame_w : 0u; }
+    if (h_out) { *h_out = s ? s->frame_h : 0u; }
+}
 void opti_lsfg4_run_stats(const OptiLsfg4 *s, uint64_t *steps, uint64_t *restarts) {
     if (steps)    { *steps = s ? s->steps_built : 0u; }
     if (restarts) { *restarts = s ? s->restarts : 0u; }
@@ -393,12 +403,16 @@ int opti_lsfg4_map_in_range(const OptiLsfg4MapCallbacks *ops,
                 phys < 0) {
                 continue;
             }
-            /* Games typically map upward from lo; probe top-down inside [start, hi)
-             * using aligned bytes / 16 MiB step so we don't jump over valid 16-32 MiB holes. */
+            /* Games typically map upward from lo; probe top-down inside [start, hi).
+             * First sweep with a coarse stride (bytes or 16 MiB), then a bounded
+             * finer stride (2 MiB or align) so shifted 16-32 MiB holes are not skipped. */
             {
-                const uint64_t top_step = (bytes > UINT64_C(0x1000000))
-                                              ? lsfg_align_up_u64(bytes, align)
-                                              : UINT64_C(0x1000000);
+                const uint64_t coarse_step = (bytes > UINT64_C(0x1000000))
+                                                 ? lsfg_align_up_u64(bytes, align)
+                                                 : UINT64_C(0x1000000);
+                const uint64_t fine_step = (align > UINT64_C(0x200000))
+                                               ? align
+                                               : UINT64_C(0x200000);
                 uint64_t top_cand = (hi >= bytes) ? ((hi - bytes) & ~(align - 1u)) : 0u;
                 uint32_t top_tries = 0u;
                 while (top_cand >= start && top_tries < 128u) {
@@ -409,10 +423,27 @@ int opti_lsfg4_map_in_range(const OptiLsfg4MapCallbacks *ops,
                         *va_out   = va;
                         return 0;
                     }
-                    if (top_cand < start + top_step || top_cand < top_step) {
+                    if (top_cand < start + coarse_step || top_cand < coarse_step) {
                         break;
                     }
-                    top_cand -= top_step;
+                    top_cand -= coarse_step;
+                }
+                if (fine_step < coarse_step) {
+                    top_cand = (hi >= bytes) ? ((hi - bytes) & ~(align - 1u)) : 0u;
+                    top_tries = 0u;
+                    while (top_cand >= start && top_tries < 128u) {
+                        void *va = NULL;
+                        top_tries++;
+                        if (lsfg_try_map_at(ops, top_cand, bytes, align, phys, start, hi, &va)) {
+                            *phys_out = phys;
+                            *va_out   = va;
+                            return 0;
+                        }
+                        if (top_cand < start + fine_step || top_cand < fine_step) {
+                            break;
+                        }
+                        top_cand -= fine_step;
+                    }
                 }
             }
             while (attempts < 128u) {
@@ -550,9 +581,20 @@ static int lsfg_open_and_place(OptiLsfg4 *s, const uint8_t *data, uint32_t len,
         free(file_copy);
         return lsfg_fail(s, OPTI_LSFG4_ERR_BAD_PACK, "bad magic");
     }
-    if (h->frame_w != frame_w || h->frame_h != frame_h) {
+    if (frame_w == 0u || frame_h == 0u) {
+        if (h->frame_w == 0u || h->frame_h == 0u) {
+            free(file_copy);
+            return lsfg_fail(s, OPTI_LSFG4_ERR_WRONG_SIZE, "pack frame size is zero");
+        }
+        frame_w = h->frame_w;
+        frame_h = h->frame_h;
+    } else if (h->frame_w != frame_w || h->frame_h != frame_h) {
+        char d[64];
+        snprintf(d, sizeof(d), "pack is %ux%u, expected %ux%u",
+                 (unsigned)h->frame_w, (unsigned)h->frame_h,
+                 (unsigned)frame_w, (unsigned)frame_h);
         free(file_copy);
-        return lsfg_fail(s, OPTI_LSFG4_ERR_WRONG_SIZE, "pack must be 3840x2160");
+        return lsfg_fail(s, OPTI_LSFG4_ERR_WRONG_SIZE, d);
     }
     rc = ng_graph_check(file_copy, len);
     if (rc != 0) {
@@ -577,6 +619,8 @@ static int lsfg_open_and_place(OptiLsfg4 *s, const uint8_t *data, uint32_t len,
     }
     s->file       = file_copy;
     s->file_bytes = (uint32_t)len;
+    s->frame_w    = frame_w;
+    s->frame_h    = frame_h;
     s->graph_open = 1;
 
     /* 2. Allocate and place the GPU fixed part only after structural checks. */
@@ -611,12 +655,23 @@ static int lsfg_open_and_place(OptiLsfg4 *s, const uint8_t *data, uint32_t len,
         if (lsfg_dmem_alloc(s, fixed_cap, OPTI_LSFG4_FIXED_ALIGN, lo, hi,
                             &va, &phys, &owned) != 0 ||
             !lsfg_fixed_reach(s, (uint64_t)(uintptr_t)va, fixed_bytes)) {
+            char d[96];
+            const uint64_t got_va = (uint64_t)(uintptr_t)va;
+            const uint32_t hi_seg = s->graph.address32_hi;
             if (va) {
                 lsfg_unmap_one(s, va, phys, fixed_cap, owned);
             }
+            if (got_va == 0u) {
+                snprintf(d, sizeof(d), "no map hi=%u cap=%uK [0x%llx..0x%llx)",
+                         (unsigned)hi_seg, (unsigned)(fixed_cap >> 10),
+                         (unsigned long long)lo, (unsigned long long)hi);
+            } else {
+                snprintf(d, sizeof(d), "va=0x%llx out of hi=%u cap=%uK",
+                         (unsigned long long)got_va, (unsigned)hi_seg,
+                         (unsigned)(fixed_cap >> 10));
+            }
             lsfg_release_resources(s);
-            return lsfg_fail(s, OPTI_LSFG4_ERR_FIXED_VA,
-                             "no mapping inside pack shader address32_hi window");
+            return lsfg_fail(s, OPTI_LSFG4_ERR_FIXED_VA, d);
         }
         s->fixed_cpu   = (uint8_t *)va;
         s->fixed_bytes = fixed_bytes;
@@ -763,7 +818,7 @@ static int lsfg_read_file(OptiLsfg4 *s, const char *path) {
         free(buf);
         return lsfg_fail(s, OPTI_LSFG4_ERR_TOO_LARGE, "file exceeds 640 KiB limit");
     }
-    rc = lsfg_open_and_place(s, buf, (uint32_t)n, NULL, OPTI_LSFG4_FRAME_W, OPTI_LSFG4_FRAME_H,
+    rc = lsfg_open_and_place(s, buf, (uint32_t)n, NULL, 0u, 0u,
                              OPTI_LSFG4_WORK_RESERVE, NULL, 0u, NULL, 0u);
     free(buf);
     return rc;
