@@ -1424,13 +1424,7 @@ static uint32_t fg_lsfg_prepare_swapchain_block(OptiFgState           *st,
     if (need_scale && !(cfg && cfg->lsfg4_blit_scale)) {
         return 0u;
     }
-    {
-        const int has_dcc = ((prev_swap_desc && prev_swap_desc->valid &&
-                              ((prev_swap_desc->words[6] & ((1u << 21) | (1u << 20))) != 0u)) ||
-                             (cur_swap_desc && cur_swap_desc->valid &&
-                              ((cur_swap_desc->words[6] & ((1u << 21) | (1u << 20))) != 0u))) ? 1 : 0;
-        use_staged = (need_scale || (has_dcc && st->blit_ready && st->set_real_copy != 0u)) ? 1 : 0;
-    }
+    use_staged = (need_scale || (st->blit_ready && st->set_real_copy != 0u)) ? 1 : 0;
     mult = (cfg && cfg->fg_multiplier >= (uint32_t)OPTI_FG_MULT_X3) ? 3u : 2u;
     count = (mult >= 3u) ? 2u : 1u;
 
