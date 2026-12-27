@@ -767,6 +767,15 @@ void opti_gpu_pipeline_set_dmem_ops(OptiGpuPipeline *pipe, const OptiGpuDmemOps 
     }
 }
 
+void opti_gpu_pipeline_set_lsfg_pack(OptiGpuPipeline *pipe, const void *data, uint32_t size, uint8_t pack_id) {
+    if (!pipe) {
+        return;
+    }
+    pipe->lsfg_pack_data = data;
+    pipe->lsfg_pack_size = data ? size : 0u;
+    pipe->lsfg_pack_id   = pack_id;
+}
+
 int opti_gpu_pipeline_init_ex(OptiGpuPipeline *pipe,
                               uint32_t         console_model,
                               OptiVkContext   *vk_ctx) {
@@ -1497,6 +1506,9 @@ int opti_gpu_worker_tick(OptiGpuPipeline        *pipe,
     ip.sync_ts_va        = sync_ts_head_va(pipe, 0u);
     ip.ps5vk_linked      = (uint8_t)(opti_vk_ctx_is_ready(pipe->vk_ctx) ? 1u : 0u);
     ip.dmem_ops          = pipe->dmem_ops_set ? (const void *)&pipe->dmem_ops : NULL;
+    ip.lsfg_pack_data    = pipe->lsfg_pack_data;
+    ip.lsfg_pack_size    = pipe->lsfg_pack_size;
+    ip.lsfg_pack_id      = pipe->lsfg_pack_id;
 
     {
         uint32_t cur_ad_kind = __atomic_load_n(&pipe->active_adapter_kind, __ATOMIC_ACQUIRE);

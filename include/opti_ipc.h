@@ -469,6 +469,10 @@ typedef struct OptiModuleBootstrap {
     uint64_t agc_submit_multi_acb_got_va; /* sceAgcDriverSubmitMultiAcbs (HF3YllT3mXU) */
     uint64_t vk_win_rsv_va;               /* Pre-reserved 32-bit VA window in [0x2_0002_0000..0x3_0000_0000) */
     uint64_t vk_win_rsv_bytes;            /* Pre-reserved span in bytes (0 if none; released on init/shutdown) */
+    uint64_t lsfg_pack_va;                /* Host-copied LSFG4 .ngp bytes VA in target PID (bypasses sandbox) */
+    uint32_t lsfg_pack_size;              /* Size in bytes of lsfg_pack_va */
+    uint8_t  lsfg_pack_id;                /* Configured OptiLsfg4Pack matching lsfg_pack_va */
+    uint8_t  _pad_lsfg[3];
 } OptiModuleBootstrap;
 
 static inline void opti_bootstrap_init(OptiModuleBootstrap *boot) {

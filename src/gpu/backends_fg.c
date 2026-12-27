@@ -2131,8 +2131,9 @@ static int fg_common_init(void **state_out, const OptiBackendInitParams *p, uint
     st->vram_bytes = vram;
 
     if (mode == (uint32_t)OPTI_FG_LSFG) {
-        uint8_t init_pack = (uint8_t)OPTI_LSFG4_PACK_4K_50;
+        uint8_t init_pack = p->lsfg_pack_id;
         const char *used_path = NULL;
+        int loaded = -1;
         if (p->dmem_ops) {
             st->lsfg_dmem = *(const OptiGpuDmemOps *)p->dmem_ops;
             st->lsfg_has_dmem = 1u;
@@ -2144,7 +2145,13 @@ static int fg_common_init(void **state_out, const OptiBackendInitParams *p, uint
         }
         st->lsfg_active_pack = 0xFFu;
         st->lsfg_failed_pack = 0xFFu;
-        if (fg_lsfg_load_pack_with_fallback(st, init_pack, &used_path) != 0) {
+        if (p->lsfg_pack_data && p->lsfg_pack_size > 0u) {
+            loaded = opti_lsfg4_load_bytes(st->lsfg, p->lsfg_pack_data, p->lsfg_pack_size);
+        }
+        if (loaded != 0) {
+            loaded = fg_lsfg_load_pack_with_fallback(st, init_pack, &used_path);
+        }
+        if (loaded != 0) {
             char status[160];
             opti_lsfg4_format_status(st->lsfg, status, sizeof(status));
             st->lsfg_logged = 1u;

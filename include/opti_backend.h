@@ -68,6 +68,10 @@ typedef struct OptiBackendInitParams {
     uint8_t     ps5vk_linked;      /* 1 = real libps5vk driver active (OPTI_HAVE_PS5VK=1) */
     uint8_t     _pad_vk[7];
     const void *dmem_ops;          /* Optional OptiGpuDmemOps for graph-pack work memory */
+    const void *lsfg_pack_data;    /* Optional host-copied .ngp bytes (bypasses sandbox) */
+    uint32_t    lsfg_pack_size;
+    uint8_t     lsfg_pack_id;      /* Configured OptiLsfg4Pack */
+    uint8_t     _pad_lsfg[3];
 } OptiBackendInitParams;
 
 typedef struct OptiBackendReadiness {

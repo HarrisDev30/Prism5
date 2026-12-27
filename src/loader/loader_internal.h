@@ -629,7 +629,7 @@ typedef struct OptiVaWinGuardData {
 /* Byte offset of the callable lazy-init core inside opti_inject_emit_dmem_get_hook() */
 #define OPTI_DMEM_GET_LAZY_INIT_OFF 14u
 
-#define OPTI_MAX_SANDBOX_MOUNTS 4u
+#define OPTI_MAX_SANDBOX_MOUNTS 16u
 
 typedef struct OptiInjectSession {
     int32_t  target_pid;

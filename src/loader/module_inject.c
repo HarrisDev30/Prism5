@@ -1205,7 +1205,7 @@ _Static_assert(sizeof(OptiSharedState) <= 0x1C000u,
                "OptiSharedState must fit inside 112 KiB sandbox shadow SHM slot");
 
 #define OPTI_SANDBOX_BOOT_SLOT_BYTES UINT64_C(0x4000)
-#define OPTI_SANDBOX_TAIL_BYTES      UINT64_C(0x20000)
+#define OPTI_SANDBOX_TAIL_BYTES      UINT64_C(0x100000)
 
 typedef struct OptiAsmBuf {
     uint8_t *p;
@@ -6740,6 +6740,58 @@ int opti_injector_attach(OptiInjectSession         *sess,
                 }
             }
             if (copy_ok) {
+                static const char *const k_lsfg_pack_paths[4] = {
+                    "/data/prism5/lsfg4_3840x2160_50.ngp",
+                    "/data/prism5/lsfg4_3840x2160_25.ngp",
+                    "/data/prism5/lsfg4_2560x1440_50.ngp",
+                    "/data/prism5/lsfg4_1920x1080_50.ngp"
+                };
+                uint8_t req_pack = 0u;
+                if (daemon_shm) {
+                    OptiConfig dcfg;
+                    if (opti_ipc_read_config(daemon_shm, &dcfg) == 0 && dcfg.lsfg4_pack < 4u) {
+                        req_pack = dcfg.lsfg4_pack;
+                    }
+                }
+                {
+                    const char *try_paths[2] = { k_lsfg_pack_paths[req_pack], "/data/prism5/lsfg4.ngp" };
+                    const uint64_t pack_off = OPTI_SANDBOX_BOOT_SLOT_BYTES +
+                                              ((sizeof(OptiSharedState) + 0x3FFFu) & ~UINT64_C(0x3FFF));
+                    const uint64_t pack_va  = remote_boot_va + pack_off;
+                    const uint64_t pack_cap = (pack_off < OPTI_SANDBOX_TAIL_BYTES)
+                                                  ? (OPTI_SANDBOX_TAIL_BYTES - pack_off)
+                                                  : 0u;
+                    size_t pi;
+                    for (pi = 0u; pi < 2u; ++pi) {
+                        FILE *fp = fopen(try_paths[pi], "rb");
+                        if (!fp) {
+                            continue;
+                        }
+                        if (fseek(fp, 0, SEEK_END) == 0) {
+                            long fsz = ftell(fp);
+                            if (fsz > 0 && (uint64_t)fsz <= pack_cap &&
+                                fsz <= (long)(640u * 1024u) && fseek(fp, 0, SEEK_SET) == 0) {
+                                uint8_t *pbuf = (uint8_t *)malloc((size_t)fsz);
+                                if (pbuf && fread(pbuf, 1u, (size_t)fsz, fp) == (size_t)fsz) {
+                                    if (opti_proc_mem_write(pid, pack_va, pbuf, (size_t)fsz) == 0) {
+                                        boot_mut.lsfg_pack_va   = pack_va;
+                                        boot_mut.lsfg_pack_size = (uint32_t)fsz;
+                                        boot_mut.lsfg_pack_id   = req_pack;
+                                        opti_core_logf((uint8_t)OPTI_LOG_INFO, "inject",
+                                                       "sandbox copyin lsfg4 pack: %s (%ld B -> %#llx)",
+                                                       try_paths[pi], fsz,
+                                                       (unsigned long long)pack_va);
+                                    }
+                                }
+                                free(pbuf);
+                            }
+                        }
+                        fclose(fp);
+                        if (boot_mut.lsfg_pack_va != 0u) {
+                            break;
+                        }
+                    }
+                }
                 boot_mut.shared_state_va      = remote_shm_va;
                 boot_mut.shared_state_path[0] = '\0';
                 boot_mut.data_dir[0]          = '\0';

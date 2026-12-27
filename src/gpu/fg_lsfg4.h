@@ -101,6 +101,7 @@ OptiLsfg4 *opti_lsfg4_create(const OptiGpuDmemOps *dmem);
 void       opti_lsfg4_destroy(OptiLsfg4 *s);
 
 int        opti_lsfg4_load_path(OptiLsfg4 *s, const char *path);
+int        opti_lsfg4_load_bytes(OptiLsfg4 *s, const void *data, size_t len);
 int        opti_lsfg4_load_bytes_for_test(OptiLsfg4 *s,
                                           const void *data,
                                           size_t len,

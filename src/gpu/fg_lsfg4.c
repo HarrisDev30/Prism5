@@ -855,6 +855,21 @@ int opti_lsfg4_load_path(OptiLsfg4 *s, const char *path) {
     return lsfg_read_file(s, path ? path : OPTI_LSFG4_DEFAULT_PATH);
 }
 
+int opti_lsfg4_load_bytes(OptiLsfg4 *s, const void *data, size_t len) {
+    if (!s) {
+        return -1;
+    }
+    lsfg_release_resources(s);
+    s->reason = OPTI_LSFG4_ERR_NOT_READY;
+    snprintf(s->detail, sizeof(s->detail), "%s", lsfg_reason_name_raw(s->reason));
+    if (!data || len == 0u || len > (size_t)OPTI_LSFG4_PACK_FILE_MAX) {
+        return lsfg_fail(s, OPTI_LSFG4_ERR_TOO_LARGE, "pack length invalid");
+    }
+    return lsfg_open_and_place(s, (const uint8_t *)data, (uint32_t)len, NULL,
+                               0u, 0u, OPTI_LSFG4_WORK_RESERVE,
+                               NULL, 0u, NULL, 0u);
+}
+
 int opti_lsfg4_load_bytes_for_test(OptiLsfg4 *s, const void *data, size_t len,
                                    const uint8_t *allowed_hash, uint32_t frame_w, uint32_t frame_h,
                                    uint64_t work_reserve, uint8_t *fixed_buf, uint64_t fixed_cap,

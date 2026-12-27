@@ -401,7 +401,10 @@ typedef struct OptiGpuPipeline {
     /* Optional Direct Memory allocator for GPU-visible graph-pack resources */
     OptiGpuDmemOps    dmem_ops;
     uint8_t           dmem_ops_set;
-    uint8_t           _pad_dmem_ops[7];
+    uint8_t           lsfg_pack_id;
+    uint8_t           _pad_dmem_ops[6];
+    const void       *lsfg_pack_data;
+    uint32_t          lsfg_pack_size;
 
     /* Optional per-frame LSFG 4 build scratch (dynamic; existing modes keep 8K buffer) */
     uint32_t         *lsfg_tmp_words;
@@ -436,6 +439,7 @@ int  opti_gpu_pipeline_init_ex(OptiGpuPipeline *pipe,
                                uint32_t         console_model,
                                OptiVkContext   *vk_ctx);
 void opti_gpu_pipeline_set_dmem_ops(OptiGpuPipeline *pipe, const OptiGpuDmemOps *ops);
+void opti_gpu_pipeline_set_lsfg_pack(OptiGpuPipeline *pipe, const void *data, uint32_t size, uint8_t pack_id);
 void opti_gpu_pipeline_shutdown(OptiGpuPipeline *pipe);
 int  opti_gpu_pipeline_shutdown_checked(OptiGpuPipeline *pipe);
 int  opti_gpu_pipeline_pause(OptiGpuPipeline *pipe);

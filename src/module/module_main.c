@@ -1521,6 +1521,12 @@ static int module_start_internal(OptiModuleBootstrap *boot, int spawn_thread) {
         lops.unmap_release = mod_lsfg_unmap_release;
         opti_gpu_pipeline_set_dmem_ops(&m->gpu, &lops);
     }
+    if (m->boot_copy.lsfg_pack_va != 0u && m->boot_copy.lsfg_pack_size > 0u) {
+        opti_gpu_pipeline_set_lsfg_pack(&m->gpu,
+                                        (const void *)(uintptr_t)m->boot_copy.lsfg_pack_va,
+                                        m->boot_copy.lsfg_pack_size,
+                                        m->boot_copy.lsfg_pack_id);
+    }
 
     /* Both models use the same FG overlay and pan rules, independent of pacing. */
     m->gpu.gta_vi_fg = (memcmp(m->boot_copy.title_id, "PPSA38500", 10u) == 0 &&
