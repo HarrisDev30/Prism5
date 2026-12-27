@@ -1428,7 +1428,7 @@ static uint32_t fg_lsfg_prepare_swapchain_block(OptiFgState           *st,
                 ((prev_swap_desc->words[6] & ((1u << 21) | (1u << 20))) != 0u)) ||
                (cur_swap_desc && cur_swap_desc->valid &&
                 ((cur_swap_desc->words[6] & ((1u << 21) | (1u << 20))) != 0u))) ? 1 : 0;
-    use_staged = (need_scale || has_dcc) ? 1 : 0;
+    use_staged = need_scale;
     mult = (cfg && cfg->fg_multiplier >= (uint32_t)OPTI_FG_MULT_X3) ? 3u : 2u;
     count = (mult >= 3u) ? 2u : 1u;
 

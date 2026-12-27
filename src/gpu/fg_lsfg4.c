@@ -349,23 +349,24 @@ static int lsfg_try_map_at(const OptiLsfg4MapCallbacks *ops,
                            uint64_t                     lo,
                            uint64_t                     hi,
                            void                       **va_out) {
-    /* Use MAP_NO_OVERWRITE (0x90) only so we never overwrite a live VMA or
-     * thrash map/unmap outside [lo, hi). */
-    void   *va = (void *)(uintptr_t)hint;
-    int32_t rc;
+    static const int32_t k_flags[2] = { 0x90, 0 };
+    uint32_t             fi;
 
     if (!ops || !ops->map_direct || !va_out || hi < bytes) {
         return 0;
     }
-    rc = ops->map_direct(ops->ctx, &va, bytes, 0x33, 0x90, phys, align);
-    if (rc == 0 && va != NULL) {
-        const uint64_t v = (uint64_t)(uintptr_t)va;
-        if (v >= lo && v <= hi - bytes && (v & 0xffu) == 0u) {
-            *va_out = va;
-            return 1;
-        }
-        if (ops->unmap) {
-            ops->unmap(ops->ctx, va, bytes);
+    for (fi = 0u; fi < 2u; ++fi) {
+        void   *va = (void *)(uintptr_t)hint;
+        int32_t rc = ops->map_direct(ops->ctx, &va, bytes, 0x33, k_flags[fi], phys, align);
+        if (rc == 0 && va != NULL) {
+            const uint64_t v = (uint64_t)(uintptr_t)va;
+            if (v >= lo && v <= hi - bytes && (v & 0xffu) == 0u) {
+                *va_out = va;
+                return 1;
+            }
+            if (ops->unmap) {
+                ops->unmap(ops->ctx, va, bytes);
+            }
         }
     }
     return 0;
