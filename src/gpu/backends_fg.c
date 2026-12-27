@@ -435,6 +435,7 @@ typedef struct OptiFgState {
     uint8_t           lsfg_has_dmem;
     uint8_t           lsfg_scale_hdr;
     uint8_t           lsfg_active_pack;
+    uint8_t           lsfg_failed_pack;
     struct ng_image   lsfg_scratch_img[4]; /* 0=older, 1=newer, 2=added[0], 3=added[1] */
     OptiGfx10Desc     lsfg_scratch_desc[4];
     void             *lsfg_scratch_va[4];
@@ -1375,6 +1376,80 @@ static const char *fg_lsfg_pack_path(uint8_t pack) {
 #endif
 }
 
+static int fg_lsfg_load_pack_with_fallback(OptiFgState *st, uint8_t pack, const char **used_path_out) {
+    const char *pack_path = fg_lsfg_pack_path(pack);
+    if (used_path_out) {
+        *used_path_out = pack_path;
+    }
+    if (opti_lsfg4_load_path(st->lsfg, pack_path) == 0) {
+        return 0;
+    }
+    if (strcmp(pack_path, OPTI_LSFG4_DEFAULT_PATH) != 0) {
+        if (opti_lsfg4_load_path(st->lsfg, OPTI_LSFG4_DEFAULT_PATH) == 0) {
+            if (used_path_out) {
+                *used_path_out = OPTI_LSFG4_DEFAULT_PATH;
+            }
+            return 0;
+        }
+        /* Restore failure status for the requested path so diagnostics stay accurate. */
+        (void)opti_lsfg4_load_path(st->lsfg, pack_path);
+    }
+    return -1;
+}
+
+static int fg_init_lsfg_blit_vk(OptiFgState *st, const OptiBackendInitParams *p) {
+    static const OptiVkBindingDesc k_pair_binds[2] = {
+        { 0u, (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE },
+        { 1u, (uint32_t)OPTI_VK_BIND_STORAGE_IMAGE }
+    };
+    const uint32_t *spv_blit = NULL;
+    size_t          n_blit = 0u;
+    OptiVkDescWrite w_blit[2];
+
+    if (!st || !p || !p->vk_ctx) {
+        return -1;
+    }
+    st->vk = (OptiVkContext *)p->vk_ctx;
+    if (!opti_vk_ctx_is_ready(st->vk)) {
+        st->vk = NULL;
+        return -1;
+    }
+    if (!find_fg_spv("opti_fg_present_blit", &spv_blit, &n_blit) || !spv_blit || n_blit == 0u) {
+        st->vk = NULL;
+        return -2;
+    }
+    if (opti_vk_create_image_2d(st->vk, 8u, 8u, (uint32_t)OPTI_VK_FMT_RGBA16F,
+                                0, 1, &st->raw_imgs[1]) != 0 ||
+        opti_vk_create_image_2d(st->vk, 8u, 8u, (uint32_t)OPTI_VK_FMT_RGBA8,
+                                1, 0, &st->raw_scanout_img) != 0) {
+        fg_destroy_vk(st);
+        return -3;
+    }
+    if (opti_vk_alloc_cmd_bufs(st->vk, OPTI_FG_CMD_SLOTS, st->cmd_bufs) != 0 ||
+        opti_vk_create_desc_pool(st->vk, 8u, &st->desc_pool) != 0) {
+        fg_destroy_vk(st);
+        return -4;
+    }
+    if (opti_vk_create_compute_pipe(st->vk, spv_blit, n_blit, k_pair_binds, 2u,
+                                    (uint32_t)sizeof(OptiFgBlitPushConst), &st->pipe_blit) != 0) {
+        fg_destroy_vk(st);
+        return -5;
+    }
+    memset(w_blit, 0, sizeof(w_blit));
+    w_blit[0].binding = 0u; w_blit[0].kind = (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE; w_blit[0].img = &st->raw_imgs[1];
+    w_blit[1].binding = 1u; w_blit[1].kind = (uint32_t)OPTI_VK_BIND_STORAGE_IMAGE; w_blit[1].img = &st->raw_scanout_img;
+    if (opti_vk_alloc_and_update_set(st->vk, st->desc_pool, &st->pipe_blit,
+                                     w_blit, 2u, &st->set_real_copy) != 0) {
+        fg_destroy_vk(st);
+        return -6;
+    }
+    if (p->sync_fence_va != 0u) {
+        st->sync_marker_va = p->sync_fence_va + 0x48u;
+    }
+    st->blit_ready = 1u;
+    return 0;
+}
+
 static uint32_t fg_lsfg_prepare_swapchain_block(OptiFgState           *st,
                                                 const OptiFrameInputs *inputs,
                                                 const OptiConfig      *cfg,
@@ -1403,15 +1478,20 @@ static uint32_t fg_lsfg_prepare_swapchain_block(OptiFgState           *st,
     if (!st || !st->lsfg || !dst_words || max_words < 64u) {
         return 0u;
     }
-    if (cfg && cfg->lsfg4_pack != st->lsfg_active_pack) {
-        const char *pack_path = fg_lsfg_pack_path(cfg->lsfg4_pack);
+    if (cfg && cfg->lsfg4_pack != st->lsfg_active_pack && cfg->lsfg4_pack != st->lsfg_failed_pack) {
+        const char *used_path = NULL;
         fg_lsfg_free_scratch(st);
-        if (opti_lsfg4_load_path(st->lsfg, pack_path) != 0) {
+        if (fg_lsfg_load_pack_with_fallback(st, cfg->lsfg4_pack, &used_path) != 0) {
             char status[160];
             opti_lsfg4_format_status(st->lsfg, status, sizeof(status));
             opti_core_logf((uint8_t)OPTI_LOG_WARN, "lsfg4", "%s; original frames preserved", status);
+            st->lsfg_active_pack = 0xFFu;
+            st->lsfg_failed_pack = cfg->lsfg4_pack;
+        } else {
+            st->lsfg_active_pack = cfg->lsfg4_pack;
+            st->lsfg_failed_pack = 0xFFu;
+            st->lsfg_logged      = 0u;
         }
-        st->lsfg_active_pack = cfg->lsfg4_pack;
     }
     token = st->lsfg_token;
     if (token == 0u) {
@@ -2052,6 +2132,7 @@ static int fg_common_init(void **state_out, const OptiBackendInitParams *p, uint
 
     if (mode == (uint32_t)OPTI_FG_LSFG) {
         uint8_t init_pack = (uint8_t)OPTI_LSFG4_PACK_4K_50;
+        const char *used_path = NULL;
         if (p->dmem_ops) {
             st->lsfg_dmem = *(const OptiGpuDmemOps *)p->dmem_ops;
             st->lsfg_has_dmem = 1u;
@@ -2061,13 +2142,20 @@ static int fg_common_init(void **state_out, const OptiBackendInitParams *p, uint
             free(st);
             return -3;
         }
-        if (opti_lsfg4_load_path(st->lsfg, fg_lsfg_pack_path(init_pack)) != 0) {
+        st->lsfg_active_pack = 0xFFu;
+        st->lsfg_failed_pack = 0xFFu;
+        if (fg_lsfg_load_pack_with_fallback(st, init_pack, &used_path) != 0) {
             char status[160];
             opti_lsfg4_format_status(st->lsfg, status, sizeof(status));
             st->lsfg_logged = 1u;
             opti_core_logf((uint8_t)OPTI_LOG_WARN, "lsfg4", "%s; original frames preserved", status);
+            st->lsfg_failed_pack = init_pack;
+        } else {
+            st->lsfg_active_pack = init_pack;
         }
-        st->lsfg_active_pack = init_pack;
+        if (p->vk_ctx && opti_vk_ctx_is_ready((const OptiVkContext *)p->vk_ctx)) {
+            (void)fg_init_lsfg_blit_vk(st, p);
+        }
         *state_out = st;
         return 0;
     }

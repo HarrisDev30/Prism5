@@ -1345,7 +1345,7 @@ static int worker_build_slot_at(OptiGpuPipeline       *pipe,
  * "; original frames preserved" note; any excess is trimmed from the reason
  * prefix without ever truncating the suffix. */
 static void set_preserved_frames_reason(char *dst, size_t cap, const char *reason) {
-    static const char k_suffix[] = "; original frames preserved";
+    static const char k_suffix[] = "; orig frames preserved";
     const size_t suffix_len = sizeof(k_suffix) - 1u;
     size_t       rlen;
     size_t       keep;
