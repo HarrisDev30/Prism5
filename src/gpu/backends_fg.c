@@ -1355,6 +1355,26 @@ static uint32_t fg_lsfg_emit_blit_pair(OptiFgState         *st,
 #endif
 }
 
+static const char *fg_lsfg_pack_path(uint8_t pack) {
+#ifdef __PROSPERO__
+    switch ((OptiLsfg4Pack)pack) {
+        case OPTI_LSFG4_PACK_4K_50:    return "/data/prism5/lsfg4_3840x2160_50.ngp";
+        case OPTI_LSFG4_PACK_4K_25:    return "/data/prism5/lsfg4_3840x2160_25.ngp";
+        case OPTI_LSFG4_PACK_1440P_50: return "/data/prism5/lsfg4_2560x1440_50.ngp";
+        case OPTI_LSFG4_PACK_1080P_50: return "/data/prism5/lsfg4_1920x1080_50.ngp";
+        default:                       return OPTI_LSFG4_DEFAULT_PATH;
+    }
+#else
+    switch ((OptiLsfg4Pack)pack) {
+        case OPTI_LSFG4_PACK_4K_50:    return "./prism5_data/lsfg4_3840x2160_50.ngp";
+        case OPTI_LSFG4_PACK_4K_25:    return "./prism5_data/lsfg4_3840x2160_25.ngp";
+        case OPTI_LSFG4_PACK_1440P_50: return "./prism5_data/lsfg4_2560x1440_50.ngp";
+        case OPTI_LSFG4_PACK_1080P_50: return "./prism5_data/lsfg4_1920x1080_50.ngp";
+        default:                       return OPTI_LSFG4_DEFAULT_PATH;
+    }
+#endif
+}
+
 static uint32_t fg_lsfg_prepare_swapchain_block(OptiFgState           *st,
                                                 const OptiFrameInputs *inputs,
                                                 const OptiConfig      *cfg,
@@ -1384,24 +1404,7 @@ static uint32_t fg_lsfg_prepare_swapchain_block(OptiFgState           *st,
         return 0u;
     }
     if (cfg && cfg->lsfg4_pack != st->lsfg_active_pack) {
-        const char *pack_path = OPTI_LSFG4_DEFAULT_PATH;
-#ifdef __PROSPERO__
-        switch ((OptiLsfg4Pack)cfg->lsfg4_pack) {
-            case OPTI_LSFG4_PACK_4K_50:    pack_path = "/data/prism5/lsfg4_3840x2160_50.ngp"; break;
-            case OPTI_LSFG4_PACK_4K_25:    pack_path = "/data/prism5/lsfg4_3840x2160_25.ngp"; break;
-            case OPTI_LSFG4_PACK_1440P_50: pack_path = "/data/prism5/lsfg4_2560x1440_50.ngp"; break;
-            case OPTI_LSFG4_PACK_1080P_50: pack_path = "/data/prism5/lsfg4_1920x1080_50.ngp"; break;
-            default:                       pack_path = OPTI_LSFG4_DEFAULT_PATH; break;
-        }
-#else
-        switch ((OptiLsfg4Pack)cfg->lsfg4_pack) {
-            case OPTI_LSFG4_PACK_4K_50:    pack_path = "./prism5_data/lsfg4_3840x2160_50.ngp"; break;
-            case OPTI_LSFG4_PACK_4K_25:    pack_path = "./prism5_data/lsfg4_3840x2160_25.ngp"; break;
-            case OPTI_LSFG4_PACK_1440P_50: pack_path = "./prism5_data/lsfg4_2560x1440_50.ngp"; break;
-            case OPTI_LSFG4_PACK_1080P_50: pack_path = "./prism5_data/lsfg4_1920x1080_50.ngp"; break;
-            default:                       pack_path = OPTI_LSFG4_DEFAULT_PATH; break;
-        }
-#endif
+        const char *pack_path = fg_lsfg_pack_path(cfg->lsfg4_pack);
         fg_lsfg_free_scratch(st);
         if (opti_lsfg4_load_path(st->lsfg, pack_path) != 0) {
             char status[160];
@@ -2048,6 +2051,7 @@ static int fg_common_init(void **state_out, const OptiBackendInitParams *p, uint
     st->vram_bytes = vram;
 
     if (mode == (uint32_t)OPTI_FG_LSFG) {
+        uint8_t init_pack = (uint8_t)OPTI_LSFG4_PACK_4K_50;
         if (p->dmem_ops) {
             st->lsfg_dmem = *(const OptiGpuDmemOps *)p->dmem_ops;
             st->lsfg_has_dmem = 1u;
@@ -2057,7 +2061,13 @@ static int fg_common_init(void **state_out, const OptiBackendInitParams *p, uint
             free(st);
             return -3;
         }
-        st->lsfg_active_pack = 0xFFu; /* Force cfg->lsfg4_pack load on first frame */
+        if (opti_lsfg4_load_path(st->lsfg, fg_lsfg_pack_path(init_pack)) != 0) {
+            char status[160];
+            opti_lsfg4_format_status(st->lsfg, status, sizeof(status));
+            st->lsfg_logged = 1u;
+            opti_core_logf((uint8_t)OPTI_LOG_WARN, "lsfg4", "%s; original frames preserved", status);
+        }
+        st->lsfg_active_pack = init_pack;
         *state_out = st;
         return 0;
     }
