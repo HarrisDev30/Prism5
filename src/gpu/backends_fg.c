@@ -2057,12 +2057,7 @@ static int fg_common_init(void **state_out, const OptiBackendInitParams *p, uint
             free(st);
             return -3;
         }
-        if (opti_lsfg4_load_path(st->lsfg, OPTI_LSFG4_DEFAULT_PATH) != 0) {
-            char status[160];
-            opti_lsfg4_format_status(st->lsfg, status, sizeof(status));
-            st->lsfg_logged = 1u;
-            opti_core_logf((uint8_t)OPTI_LOG_WARN, "lsfg4", "%s; original frames preserved", status);
-        }
+        st->lsfg_active_pack = 0xFFu; /* Force cfg->lsfg4_pack load on first frame */
         *state_out = st;
         return 0;
     }
