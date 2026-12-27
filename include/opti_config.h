@@ -137,6 +137,15 @@ typedef enum OptiFgResPreset {
     OPTI_FG_RES_COUNT  = 3
 } OptiFgResPreset;
 
+typedef enum OptiLsfg4Pack {
+    OPTI_LSFG4_PACK_DEFAULT  = 0, /* /data/prism5/lsfg4.ngp */
+    OPTI_LSFG4_PACK_4K_50    = 1, /* /data/prism5/lsfg4_3840x2160_50.ngp */
+    OPTI_LSFG4_PACK_4K_25    = 2, /* /data/prism5/lsfg4_3840x2160_25.ngp */
+    OPTI_LSFG4_PACK_1440P_50 = 3, /* /data/prism5/lsfg4_2560x1440_50.ngp */
+    OPTI_LSFG4_PACK_1080P_50 = 4, /* /data/prism5/lsfg4_1920x1080_50.ngp */
+    OPTI_LSFG4_PACK_COUNT    = 5
+} OptiLsfg4Pack;
+
 typedef enum OptiLogLevel {
     OPTI_LOG_ERROR = 0,
     OPTI_LOG_WARN  = 1,
@@ -182,6 +191,7 @@ typedef struct OptiConfig {
     uint8_t  fg_antilag;          /* 1 = enable low-latency flip pacing */
     uint8_t  fg_auto_disable_oom; /* 1 = auto-disable FG first if Base PS5 VRAM is tight */
     uint8_t  lsfg4_blit_scale;    /* 1 = opt-in GPU blit wrapper for mismatched LSFG 4 pack size */
+    uint8_t  lsfg4_pack;          /* OptiLsfg4Pack (default 0 = /data/prism5/lsfg4.ngp) */
     uint8_t  force_120hz;         /* 1 = universal HDMI 120 Hz negotiator (safe 60 Hz fallback) */
 
     /* PM4 & GPU Pipeline Controls */
@@ -267,6 +277,7 @@ static inline void opti_config_init_defaults(OptiConfig *cfg) {
     cfg->fg_antilag               = 1u;
     cfg->fg_auto_disable_oom      = 1u;
     cfg->lsfg4_blit_scale         = 0u;
+    cfg->lsfg4_pack               = 0u;
     cfg->force_120hz              = 0u;
     cfg->skip_original_upscaler   = 0u;
     cfg->gpu_timestamps_enabled   = 1u;
@@ -360,6 +371,9 @@ static inline void opti_config_clamp(OptiConfig *cfg) {
     cfg->fg_antilag               = cfg->fg_antilag ? 1u : 0u;
     cfg->fg_auto_disable_oom      = cfg->fg_auto_disable_oom ? 1u : 0u;
     cfg->lsfg4_blit_scale         = cfg->lsfg4_blit_scale ? 1u : 0u;
+    if (cfg->lsfg4_pack > 4u) {
+        cfg->lsfg4_pack = 0u;
+    }
     cfg->force_120hz              = cfg->force_120hz ? 1u : 0u;
     cfg->skip_original_upscaler   = cfg->skip_original_upscaler ? 1u : 0u;
     cfg->gpu_timestamps_enabled   = cfg->gpu_timestamps_enabled ? 1u : 0u;
