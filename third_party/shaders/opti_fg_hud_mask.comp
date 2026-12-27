@@ -1,0 +1,165 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_samplerless_texture_functions : require
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 HSgod & Prism5 Contributors
+//
+// Dedicated R8_UNORM HUD/static-overlay detection pass for FSR 3.1 FG.
+// Decouples wide-radius texelFetch & HDR exp2() math from opti_fg_fsr3_interp.comp.
+//   binding 0: t_frame_a   (prev swapchain frame, t = 0.0)
+//   binding 1: t_frame_b   (cur  swapchain frame, t = 1.0)
+//   binding 2: rw_hud_mask (R8_UNORM: 0.0 = interp, 0.5 = clamp, 1.0 = hold real)
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) uniform texture2D t_frame_a;
+layout(set = 0, binding = 1) uniform texture2D t_frame_b;
+layout(set = 0, binding = 2, r8) uniform writeonly image2D rw_hud_mask;
+
+layout(push_constant) uniform OptiFgPc {
+    uint  out_wh;     // low16: out_w, high16: out_h
+    uint  mv_wh;
+    uint  dep_wh;
+    uint  flags;      // bit0:hud, bit3:hdr_pq, bit8:GTA VI, bit9:extended HUD, bit10:hud_lite
+    float t;
+    float mv_scale_x;
+    float mv_scale_y;
+    uint  _pad;
+} pc;
+
+float mx3_rgb(vec3 v) {
+    vec3 a = abs(v);
+    return max(a.r, max(a.g, a.b));
+}
+
+bool fgng_darker(vec3 a, vec3 b) {
+    const vec3 Y = vec3(0.299, 0.587, 0.114);
+    float la = dot(a, Y);
+    float lb = dot(b, Y);
+    return min(la, lb) <= 0.8 * max(la, lb);
+}
+
+// Compute HDR/SDR luma once per pair instead of calling exp2() repeatedly.
+vec2 fgng_luma_pair(vec3 a, vec3 b, bool hdr) {
+    const vec3 Y = vec3(0.299, 0.587, 0.114);
+    float la = 255.0 * dot(a, Y);
+    float lb = 255.0 * dot(b, Y);
+    if (hdr) {
+        la = max(31.08 * exp2(la / 50.81) - 44.23, 0.0);
+        lb = max(31.08 * exp2(lb / 50.81) - 44.23, 0.0);
+    }
+    return vec2(la, lb);
+}
+
+bool fgng_dim_darker_l(float la, float lb, float share) {
+    return all(bvec2((lb - la) / max(lb, 16.0) > share, lb < 64.0));
+}
+
+bool fgng_dim_still_l(float la, float lb) {
+    float g_ab = (lb - la) / max(lb, 16.0);
+    float g_ba = (la - lb) / max(la, 16.0);
+    return max(g_ab, g_ba) <= 0.125;
+}
+
+vec3 fgng_mean4_a(ivec2 c, ivec2 hi) {
+    vec3 s0 = texelFetch(t_frame_a, clamp(c + ivec2(-8, -8), ivec2(0), hi), 0).rgb;
+    vec3 s1 = texelFetch(t_frame_a, clamp(c + ivec2( 8, -8), ivec2(0), hi), 0).rgb;
+    vec3 s2 = texelFetch(t_frame_a, clamp(c + ivec2(-8,  8), ivec2(0), hi), 0).rgb;
+    vec3 s3 = texelFetch(t_frame_a, clamp(c + ivec2( 8,  8), ivec2(0), hi), 0).rgb;
+    return (s0 + s1 + s2 + s3) * 0.25;
+}
+
+vec3 fgng_mean4_b(ivec2 c, ivec2 hi) {
+    vec3 s0 = texelFetch(t_frame_b, clamp(c + ivec2(-8, -8), ivec2(0), hi), 0).rgb;
+    vec3 s1 = texelFetch(t_frame_b, clamp(c + ivec2( 8, -8), ivec2(0), hi), 0).rgb;
+    vec3 s2 = texelFetch(t_frame_b, clamp(c + ivec2(-8,  8), ivec2(0), hi), 0).rgb;
+    vec3 s3 = texelFetch(t_frame_b, clamp(c + ivec2( 8,  8), ivec2(0), hi), 0).rgb;
+    return (s0 + s1 + s2 + s3) * 0.25;
+}
+
+#include "opti_fg_overlay.glsl"
+
+void main() {
+    uint  out_w = max(pc.out_wh & 0xFFFFu, 1u);
+    uint  out_h = max(pc.out_wh >> 16u, 1u);
+    ivec2 o     = ivec2(gl_GlobalInvocationID.xy);
+    if (any(bvec2(o.x >= int(out_w), o.y >= int(out_h)))) {
+        return;
+    }
+
+    if ((pc.flags & 1u) == 0u) {
+        imageStore(rw_hud_mask, o, vec4(0.0));
+        return;
+    }
+
+    ivec2 out_hi = ivec2(int(out_w) - 1, int(out_h) - 1);
+    vec2  uv     = (vec2(o) + vec2(0.5)) / vec2(float(out_w), float(out_h));
+    bool  hdr    = (pc.flags & 8u) != 0u;
+    bool  gta_fg = (pc.flags & 256u) != 0u;
+    bool  lite   = (pc.flags & 1024u) != 0u;
+    float hs     = hdr ? 0.80 : 1.0;
+
+    vec3  px_a0  = texelFetch(t_frame_a, o, 0).rgb;
+    vec3  px_b0  = texelFetch(t_frame_b, o, 0).rgb;
+    float diff_p = mx3_rgb(px_a0 - px_b0);
+    float lum_sc = mix(0.45, 1.0, clamp(max(mx3_rgb(px_a0), mx3_rgb(px_b0)) * 4.0, 0.0, 1.0));
+    float hs_sh  = hs * lum_sc;
+
+    float mask = 0.0;
+
+    // 1. Static 2D edge neighborhood check (+/-3 px)
+    if (!lite && diff_p < 0.032 * hs_sh) {
+        ivec2 qL = ivec2(max(o.x - 3, 0), o.y);
+        ivec2 qR = ivec2(min(o.x + 3, out_hi.x), o.y);
+        vec3  aL = texelFetch(t_frame_a, qL, 0).rgb;
+        bool  sL = (mx3_rgb(aL - texelFetch(t_frame_b, qL, 0).rgb) < 0.032 * hs_sh);
+        vec3  aR = texelFetch(t_frame_a, qR, 0).rgb;
+        bool  sR = (mx3_rgb(aR - texelFetch(t_frame_b, qR, 0).rgb) < 0.032 * hs_sh);
+        if (all(bvec3(sL, sR, mx3_rgb(aL - aR) > 0.075 * hs_sh))) {
+            ivec2 qU = ivec2(o.x, max(o.y - 3, 0));
+            ivec2 qD = ivec2(o.x, min(o.y + 3, out_hi.y));
+            vec3  aU = texelFetch(t_frame_a, qU, 0).rgb;
+            bool  sU = (mx3_rgb(aU - texelFetch(t_frame_b, qU, 0).rgb) < 0.032 * hs_sh);
+            vec3  aD = texelFetch(t_frame_a, qD, 0).rgb;
+            bool  sD = (mx3_rgb(aD - texelFetch(t_frame_b, qD, 0).rgb) < 0.032 * hs_sh);
+            if (all(bvec3(sU, sD, mx3_rgb(aU - aD) > 0.075 * hs_sh))) {
+                mask = 1.0;
+            }
+        }
+    }
+
+    // 2. Corner HUD / GTA overlay stroke detection (+/-2 px)
+    if (mask < 1.0 && !lite) {
+        if (hud_overlay_stroke(uv, o, out_hi, px_a0, px_b0, hs_sh)) {
+            mask = 1.0;
+        }
+    }
+    if (mask < 1.0 && gta_fg) {
+        if (gta_overlay(uv, o, out_hi, px_a0, px_b0, hs)) {
+            mask = 1.0;
+        }
+    }
+
+    // 3. Dark/dim temporal stability guards (deduplicated HDR exp2() math)
+    if (mask < 1.0) {
+        vec2 lp = fgng_luma_pair(px_a0, px_b0, hdr);
+        if (fgng_dim_darker_l(lp.x, lp.y, 0.25) || fgng_dim_darker_l(lp.y, lp.x, 0.25)) {
+            mask = 1.0;
+        } else if (fgng_darker(px_a0, px_b0)) {
+            vec3 mean_a = fgng_mean4_a(o, out_hi);
+            vec3 mean_b = fgng_mean4_b(o, out_hi);
+            if (fgng_darker(mean_a, mean_b)) {
+                mask = 1.0;
+            } else {
+                vec2 mp = fgng_luma_pair(mean_a, mean_b, hdr);
+                if (fgng_dim_still_l(mp.x, mp.y)) {
+                    mask = 0.5;
+                }
+            }
+        } else if (fgng_dim_still_l(lp.x, lp.y)) {
+            mask = 0.5;
+        }
+    }
+
+    imageStore(rw_hud_mask, o, vec4(mask));
+}

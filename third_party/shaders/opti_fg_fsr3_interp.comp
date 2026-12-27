@@ -29,6 +29,7 @@ layout(set = 0, binding = 1) uniform texture2D t_frame_b;
 layout(set = 0, binding = 2) uniform texture2D t_flow_fwd;
 layout(set = 0, binding = 3) uniform texture2D t_flow_bwd;
 layout(set = 0, binding = 4, rgba8) uniform writeonly image2D rw_gen_out;
+layout(set = 0, binding = 5) uniform texture2D t_hud_mask;
 
 layout(push_constant) uniform OptiFgPc {
     uint  out_wh;     // low16: out_w, high16: out_h
@@ -534,7 +535,7 @@ void main() {
                     }
                 }
 
-                // Guard C: Universal destination static + translucent/scrolling HUD hold
+                // Guard C (offloaded to R8_UNORM pre-pass: 0.0=interp, 0.5=clamp, 1.0=hold)
                 if (hud_protect) {
                     float lum_scale    = mix(0.45, 1.0, clamp(max(mx3_rgb(px_a0), mx3_rgb(px_b0)) * 4.0, 0.0, 1.0));
                     float hs_sh        = hs * lum_scale;
@@ -545,52 +546,12 @@ void main() {
                     bool  trans_diff   = any(bvec2(self_vs_warp > max(0.055 * hs_sh, 2.2 * l1_p),
                                                    warp_err > max(0.055 * hs_sh, 1.8 * l1_p)));
                     bool  hold_trans   = all(bvec3(l1_p < 0.060 * hs_sh, mv_mag > 0.72, trans_diff));
-                    bool  hold_any     = any(bvec2(hold_strict, hold_trans));
-                    bool  hold_still2d = false;
-                    if (all(bvec4(!hud_lite && !hold_any, mv_mag > 1.12, diff_p < 0.032 * hs_sh, self_vs_warp > 0.050 * hs_sh))) {
-                        ivec2 qL = ivec2(max(o.x - 3, 0), o.y);
-                        ivec2 qR = ivec2(min(o.x + 3, out_hi.x), o.y);
-                        vec3  aL = texelFetch(t_frame_a, qL, 0).rgb;
-                        bool  sL = (mx3_rgb(aL - texelFetch(t_frame_b, qL, 0).rgb) < 0.032 * hs_sh);
-                        vec3  aR = texelFetch(t_frame_a, qR, 0).rgb;
-                        bool  sR = (mx3_rgb(aR - texelFetch(t_frame_b, qR, 0).rgb) < 0.032 * hs_sh);
-                        float spX = mx3_rgb(aL - aR);
-                        if (all(bvec3(sL, sR, spX > 0.075 * hs_sh))) {
-                            ivec2 qU = ivec2(o.x, max(o.y - 3, 0));
-                            ivec2 qD = ivec2(o.x, min(o.y + 3, out_hi.y));
-                            vec3  aU = texelFetch(t_frame_a, qU, 0).rgb;
-                            bool  sU = (mx3_rgb(aU - texelFetch(t_frame_b, qU, 0).rgb) < 0.032 * hs_sh);
-                            vec3  aD = texelFetch(t_frame_a, qD, 0).rgb;
-                            bool  sD = (mx3_rgb(aD - texelFetch(t_frame_b, qD, 0).rgb) < 0.032 * hs_sh);
-                            float spY = mx3_rgb(aU - aD);
-                            hold_still2d = all(bvec3(sU, sD, spY > 0.075 * hs_sh));
-                        }
-                    }
-                    if (all(bvec3(!hud_lite && !hold_any, !hold_still2d, mv_px > 3.0))) {
-                        hold_any = hud_overlay_stroke(uv, o, out_hi, px_a0, px_b0, hs_sh);
-                    }
-                    if (all(bvec4(gta_fg, !hold_any, !hold_still2d, mv_px > 3.0))) {
-                        hold_any = gta_overlay(uv, o, out_hi, px_a0, px_b0, hs);
-                    }
-                    if (all(bvec2(!hold_any, !hold_still2d))) {
-                        bool hold_dim = fgng_dim_darker(px_a0, px_b0, 0.25, hdr) ||
-                                        fgng_dim_darker(px_b0, px_a0, 0.25, hdr);
-                        if (hold_dim) {
-                            hold_any = true;
-                        } else if (fgng_darker(px_a0, px_b0)) {
-                            vec3 mean_a = fgng_mean4_a(o, out_hi);
-                            vec3 mean_b = fgng_mean4_b(o, out_hi);
-                            if (fgng_darker(mean_a, mean_b)) {
-                                hold_any = true;
-                            } else if (fgng_dim_still(mean_a, mean_b, hdr)) {
-                                blended = clamp(blended, min(px_a0, px_b0), max(px_a0, px_b0));
-                            }
-                        } else if (fgng_dim_still(px_a0, px_b0, hdr)) {
-                            blended = clamp(blended, min(px_a0, px_b0), max(px_a0, px_b0));
-                        }
-                    }
-                    if (any(bvec2(hold_any, hold_still2d))) {
+                    float m = texelFetch(t_hud_mask, o, 0).r;
+
+                    if (hold_strict || hold_trans || m > 0.75) {
                         blended = px_near;
+                    } else if (m > 0.25) {
+                        blended = clamp(blended, min(px_a0, px_b0), max(px_a0, px_b0));
                     }
                 }
 

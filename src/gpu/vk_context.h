@@ -46,7 +46,8 @@ typedef enum OptiVkImgFmt {
     OPTI_VK_FMT_RG16F   = 1,
     OPTI_VK_FMT_R32F    = 2,
     OPTI_VK_FMT_RGBA8   = 3,
-    OPTI_VK_FMT_R8UI    = 4
+    OPTI_VK_FMT_R8UI    = 4,
+    OPTI_VK_FMT_R8_UNORM = 5
 } OptiVkImgFmt;
 
 typedef struct OptiVkBindingDesc {

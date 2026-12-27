@@ -523,8 +523,9 @@ static VkFormat to_vk_format(uint32_t fmt) {
     switch (fmt) {
         case OPTI_VK_FMT_RG16F: return VK_FORMAT_R16G16_SFLOAT;
         case OPTI_VK_FMT_R32F:  return VK_FORMAT_R32_SFLOAT;
-        case OPTI_VK_FMT_RGBA8: return VK_FORMAT_R8G8B8A8_UNORM;
-        case OPTI_VK_FMT_R8UI:  return VK_FORMAT_R8_UINT;
+        case OPTI_VK_FMT_RGBA8:    return VK_FORMAT_R8G8B8A8_UNORM;
+        case OPTI_VK_FMT_R8UI:     return VK_FORMAT_R8_UINT;
+        case OPTI_VK_FMT_R8_UNORM: return VK_FORMAT_R8_UNORM;
         default:                return VK_FORMAT_R16G16B16A16_SFLOAT;
     }
 }

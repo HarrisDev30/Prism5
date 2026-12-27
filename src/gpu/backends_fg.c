@@ -447,6 +447,7 @@ typedef struct OptiFgState {
     uint8_t           of_ready;            /* 1 = 5-level bidirectional standalone OF pyramid ready */
     uint8_t           gta_vi_fg;
     uint8_t           fsr3_interp_ready;   /* 1 = opti_fg_fsr3_interp bidirectional shader ready */
+    uint8_t           hud_mask_ready;      /* 1 = opti_fg_hud_mask R8_UNORM pre-pass ready */
     uint8_t           blit_ready;
     uint8_t           gen_out_ready;       /* 1 = lazy gen_out_img + motion/blit sets allocated */
     uint8_t           legacy_prev_ready;
@@ -477,11 +478,13 @@ typedef struct OptiFgState {
     OptiVkImage       of_flow_bwd_tmp[OPTI_FG_OF_LEVELS]; /* 240x135..15x9 bwd filtered RGBA16F ([0]=final) */
     OptiVkImage       of_flow_fine;                       /* 480x270 RGBA16F L0_fine fwd raw flow -> filter */
     OptiVkImage       of_flow_filt;                       /* 480x270 RGBA16F L0_fine fwd filtered flow */
+    OptiVkImage       hud_mask_img;                       /* dw x dh R8_UNORM HUD/overlay hold mask */
 
     OptiVkComputePipe pipe_luma;
     OptiVkComputePipe pipe_of_down;
     OptiVkComputePipe pipe_of_search;
     OptiVkComputePipe pipe_of_filter;
+    OptiVkComputePipe pipe_hud_mask;
     OptiVkComputePipe pipe_fsr3_interp;
     OptiVkComputePipe pipe_motion;
     OptiVkComputePipe pipe_blit;
@@ -499,7 +502,8 @@ typedef struct OptiFgState {
     uint64_t          set_of_filter;                        /* of_flow_fine -> of_flow_filt (480x270) */
     uint64_t          set_swap_motion;     /* raw_imgs[0..3] -> gen_out_img (3D MV path) */
     uint64_t          set_swap_motion_of;  /* raw_imgs[0,1] + of_flow_filt -> gen_out_img (fallback OF) */
-    uint64_t          set_swap_fsr3_interp;/* raw_imgs[0,1] + of_flow_filt + of_flow_bwd_tmp[0] -> raw_scanout_img */
+    uint64_t          set_hud_mask;        /* raw_imgs[0,1] -> hud_mask_img */
+    uint64_t          set_swap_fsr3_interp;/* raw_imgs[0,1] + of_flow_filt + of_flow_bwd_tmp[0] + hud_mask_img -> raw_scanout_img */
     uint64_t          set_blit;            /* gen_out_img -> raw_scanout_img (flags=0 exact blit) */
     uint64_t          set_real_copy;       /* raw_imgs[1] -> raw_scanout_img (1:1 real-frame copy) */
     uint64_t          set_motion[2];       /* Lazy legacy sets (prev_imgs -> gen_out_img) */
@@ -591,6 +595,7 @@ static void fg_destroy_vk(OptiFgState *st) {
     opti_vk_destroy_compute_pipe(st->vk, &st->pipe_of_down);
     opti_vk_destroy_compute_pipe(st->vk, &st->pipe_of_search);
     opti_vk_destroy_compute_pipe(st->vk, &st->pipe_of_filter);
+    opti_vk_destroy_compute_pipe(st->vk, &st->pipe_hud_mask);
     opti_vk_destroy_compute_pipe(st->vk, &st->pipe_fsr3_interp);
     opti_vk_destroy_compute_pipe(st->vk, &st->pipe_motion);
     opti_vk_destroy_compute_pipe(st->vk, &st->pipe_blit);
@@ -600,6 +605,7 @@ static void fg_destroy_vk(OptiFgState *st) {
         st->desc_pool = 0u;
     }
     opti_vk_free_cmd_bufs(st->vk, OPTI_FG_CMD_SLOTS, st->cmd_bufs);
+    opti_vk_destroy_image(st->vk, &st->hud_mask_img);
     opti_vk_destroy_image(st->vk, &st->of_flow_filt);
     opti_vk_destroy_image(st->vk, &st->of_flow_fine);
     for (i = 0u; i < OPTI_FG_OF_LEVELS; ++i) {
@@ -621,6 +627,7 @@ static void fg_destroy_vk(OptiFgState *st) {
     st->real_vk_ready     = 0u;
     st->of_ready          = 0u;
     st->fsr3_interp_ready = 0u;
+    st->hud_mask_ready    = 0u;
     st->blit_ready        = 0u;
     st->gen_out_ready     = 0u;
     st->legacy_prev_ready = 0u;
@@ -636,7 +643,9 @@ static void fg_destroy_of_vk(OptiFgState *st) {
     opti_vk_destroy_compute_pipe(st->vk, &st->pipe_of_down);
     opti_vk_destroy_compute_pipe(st->vk, &st->pipe_of_search);
     opti_vk_destroy_compute_pipe(st->vk, &st->pipe_of_filter);
+    opti_vk_destroy_compute_pipe(st->vk, &st->pipe_hud_mask);
     opti_vk_destroy_compute_pipe(st->vk, &st->pipe_fsr3_interp);
+    opti_vk_destroy_image(st->vk, &st->hud_mask_img);
     opti_vk_destroy_image(st->vk, &st->of_flow_filt);
     opti_vk_destroy_image(st->vk, &st->of_flow_fine);
     for (i = 0u; i < OPTI_FG_OF_LEVELS; ++i) {
@@ -657,8 +666,10 @@ static void fg_destroy_of_vk(OptiFgState *st) {
     memset(st->set_of_filter_bwd, 0, sizeof(st->set_of_filter_bwd));
     st->set_of_search_fine   = 0u;
     st->set_of_filter        = 0u;
+    st->set_hud_mask         = 0u;
     st->set_swap_fsr3_interp = 0u;
     st->of_ready             = 0u;
+    st->hud_mask_ready       = 0u;
     st->fsr3_interp_ready    = 0u;
 }
 
@@ -667,25 +678,33 @@ static int fg_init_of_vk(OptiFgState *st) {
         { 0u, (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE },
         { 1u, (uint32_t)OPTI_VK_BIND_STORAGE_IMAGE }
     };
+    static const OptiVkBindingDesc k_hud_mask_binds[3] = {
+        { 0u, (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE },
+        { 1u, (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE },
+        { 2u, (uint32_t)OPTI_VK_BIND_STORAGE_IMAGE }
+    };
     static const OptiVkBindingDesc k_search_binds[4] = {
         { 0u, (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE },
         { 1u, (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE },
         { 2u, (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE },
         { 3u, (uint32_t)OPTI_VK_BIND_STORAGE_IMAGE }
     };
-    static const OptiVkBindingDesc k_interp_binds[5] = {
+    static const OptiVkBindingDesc k_interp_binds[6] = {
         { 0u, (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE },
         { 1u, (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE },
         { 2u, (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE },
         { 3u, (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE },
-        { 4u, (uint32_t)OPTI_VK_BIND_STORAGE_IMAGE }
+        { 4u, (uint32_t)OPTI_VK_BIND_STORAGE_IMAGE },
+        { 5u, (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE }
     };
     const uint32_t *spv_luma = NULL, *spv_down = NULL, *spv_search = NULL, *spv_filt = NULL;
-    const uint32_t *spv_interp = NULL;
-    size_t          n_luma = 0u, n_down = 0u, n_search = 0u, n_filt = 0u, n_interp = 0u;
+    const uint32_t *spv_hud_mask = NULL, *spv_interp = NULL;
+    size_t          n_luma = 0u, n_down = 0u, n_search = 0u, n_filt = 0u;
+    size_t          n_hud_mask = 0u, n_interp = 0u;
     OptiVkDescWrite w2[2];
+    OptiVkDescWrite w3[3];
     OptiVkDescWrite w4[4];
-    OptiVkDescWrite w5[5];
+    OptiVkDescWrite w6[6];
     uint32_t        i;
 
     if (!find_fg_spv("opti_fg_of_luma", &spv_luma, &n_luma) ||
@@ -694,6 +713,7 @@ static int fg_init_of_vk(OptiFgState *st) {
         !find_fg_spv("opti_fg_of_filter", &spv_filt, &n_filt)) {
         return 0;
     }
+    (void)find_fg_spv("opti_fg_hud_mask", &spv_hud_mask, &n_hud_mask);
     (void)find_fg_spv("opti_fg_fsr3_interp", &spv_interp, &n_interp);
 
     for (i = 0u; i < OPTI_FG_OF_LEVELS; ++i) {
@@ -820,20 +840,44 @@ static int fg_init_of_vk(OptiFgState *st) {
         goto fail;
     }
 
-    /* Dedicated bidirectional FSR 3.1 FG interpolation pipeline (fwd 480x270 + bwd 240x135)
+    /* Dedicated R8_UNORM HUD/overlay hold mask pre-pass (offloads wide texelFetch & HDR exp2()). */
+    if (spv_hud_mask && n_hud_mask > 0u &&
+        opti_vk_create_image_2d(st->vk, st->width, st->height, (uint32_t)OPTI_VK_FMT_R8_UNORM,
+                                1, 1, &st->hud_mask_img) == 0) {
+        if (opti_vk_create_compute_pipe(st->vk, spv_hud_mask, n_hud_mask, k_hud_mask_binds, 3u,
+                                        (uint32_t)sizeof(OptiFgMotionPushConst),
+                                        &st->pipe_hud_mask) == 0) {
+            memset(w3, 0, sizeof(w3));
+            w3[0].binding = 0u; w3[0].kind = (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE; w3[0].img = &st->raw_imgs[0];
+            w3[1].binding = 1u; w3[1].kind = (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE; w3[1].img = &st->raw_imgs[1];
+            w3[2].binding = 2u; w3[2].kind = (uint32_t)OPTI_VK_BIND_STORAGE_IMAGE; w3[2].img = &st->hud_mask_img;
+            if (opti_vk_alloc_and_update_set(st->vk, st->desc_pool, &st->pipe_hud_mask,
+                                             w3, 3u, &st->set_hud_mask) == 0) {
+                st->hud_mask_ready = 1u;
+            } else {
+                opti_vk_destroy_compute_pipe(st->vk, &st->pipe_hud_mask);
+                opti_vk_destroy_image(st->vk, &st->hud_mask_img);
+            }
+        } else {
+            opti_vk_destroy_image(st->vk, &st->hud_mask_img);
+        }
+    }
+
+    /* Dedicated bidirectional FSR 3.1 FG interpolation pipeline (fwd 480x270 + bwd 240x135 + R8 HUD mask)
      * writes directly to raw_scanout_img (saves 64 MiB 4K RGBA16F gen_out_img + 1 full 4K blit pass!). */
-    if (spv_interp && n_interp > 0u &&
-        opti_vk_create_compute_pipe(st->vk, spv_interp, n_interp, k_interp_binds, 5u,
+    if (st->hud_mask_ready && spv_interp && n_interp > 0u &&
+        opti_vk_create_compute_pipe(st->vk, spv_interp, n_interp, k_interp_binds, 6u,
                                     (uint32_t)sizeof(OptiFgMotionPushConst),
                                     &st->pipe_fsr3_interp) == 0) {
-        memset(w5, 0, sizeof(w5));
-        w5[0].binding = 0u; w5[0].kind = (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE; w5[0].img = &st->raw_imgs[0];
-        w5[1].binding = 1u; w5[1].kind = (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE; w5[1].img = &st->raw_imgs[1];
-        w5[2].binding = 2u; w5[2].kind = (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE; w5[2].img = &st->of_flow_filt;
-        w5[3].binding = 3u; w5[3].kind = (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE; w5[3].img = &st->of_flow_bwd_tmp[0];
-        w5[4].binding = 4u; w5[4].kind = (uint32_t)OPTI_VK_BIND_STORAGE_IMAGE; w5[4].img = &st->raw_scanout_img;
+        memset(w6, 0, sizeof(w6));
+        w6[0].binding = 0u; w6[0].kind = (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE; w6[0].img = &st->raw_imgs[0];
+        w6[1].binding = 1u; w6[1].kind = (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE; w6[1].img = &st->raw_imgs[1];
+        w6[2].binding = 2u; w6[2].kind = (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE; w6[2].img = &st->of_flow_filt;
+        w6[3].binding = 3u; w6[3].kind = (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE; w6[3].img = &st->of_flow_bwd_tmp[0];
+        w6[4].binding = 4u; w6[4].kind = (uint32_t)OPTI_VK_BIND_STORAGE_IMAGE; w6[4].img = &st->raw_scanout_img;
+        w6[5].binding = 5u; w6[5].kind = (uint32_t)OPTI_VK_BIND_SAMPLED_IMAGE; w6[5].img = &st->hud_mask_img;
         if (opti_vk_alloc_and_update_set(st->vk, st->desc_pool, &st->pipe_fsr3_interp,
-                                         w5, 5u, &st->set_swap_fsr3_interp) == 0) {
+                                         w6, 6u, &st->set_swap_fsr3_interp) == 0) {
             st->fsr3_interp_ready = 1u;
         } else {
             opti_vk_destroy_compute_pipe(st->vk, &st->pipe_fsr3_interp);
@@ -1698,6 +1742,14 @@ uint32_t opti_gpu_fg_prepare_swapchain_block_ex2(void                  *fg_state
                                             swap_hdr, sub, sub_count, 0);
                 opti_gpu_fg_apply_fsr3_interp_pc(&pc_mot);
                 fg_apply_gta_flags(&pc_mot, st, cfg);
+                if (sub == 0u && st->hud_mask_ready && cfg && cfg->fg_hud_protect) {
+                    opti_vk_cmd_dispatch(st->vk, cb, &st->pipe_hud_mask,
+                                         st->set_hud_mask,
+                                         &pc_mot, (uint32_t)sizeof(pc_mot),
+                                         (dw + 7u) / 8u, (dh + 7u) / 8u, 1u);
+                    opti_vk_cmd_compute_barrier(st->vk, cb);
+                    dispatches++;
+                }
                 opti_vk_cmd_dispatch(st->vk, cb, &st->pipe_fsr3_interp,
                                      st->set_swap_fsr3_interp,
                                      &pc_mot, (uint32_t)sizeof(pc_mot),
