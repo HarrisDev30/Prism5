@@ -1590,6 +1590,7 @@ static void opti_append_config_json(OptiStrBuf *sb, const OptiConfig *cfg, int i
     opti_sb_json_bool(sb, cfg->fg_auto_disable_oom);
     opti_sb_append(sb, ",\"lsfg4_blit_scale\":");
     opti_sb_json_bool(sb, cfg->lsfg4_blit_scale);
+    opti_sb_appendf(sb, ",\"lsfg4_pack\":%u", (unsigned int)cfg->lsfg4_pack);
     opti_sb_append(sb, ",\"force_120hz\":");
     opti_sb_json_bool(sb, cfg->force_120hz);
     opti_sb_append(sb, ",\"skip_original_upscaler\":");
@@ -2560,6 +2561,13 @@ static int opti_cfg_kv_apply(void        *user,
     }
     if (strcmp(key, "lsfg4_blit_scale") == 0) {
         return opti_expect_bool(type, bval, nval, &c->lsfg4_blit_scale, key, err, err_cap);
+    }
+    if (strcmp(key, "lsfg4_pack") == 0) {
+        if (opti_expect_u32_clamped(type, nval, 0u, (uint32_t)(OPTI_LSFG4_PACK_COUNT - 1), &u32, &ctx->clamped, key, err, err_cap) != 0) {
+            return -1;
+        }
+        c->lsfg4_pack = (uint8_t)u32;
+        return 0;
     }
     if (strcmp(key, "force_120hz") == 0) {
         return opti_expect_bool(type, bval, nval, &c->force_120hz, key, err, err_cap);

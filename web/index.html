@@ -244,7 +244,19 @@
           </div>
         </div>
 
+        <div class="row-between mt-sm hidden" id="fg-lsfg-pack-row">
+          <span class="small dim">LSFG 4 Pack</span>
+          <div class="seg" id="lsfg4-pack-choices">
+            <button type="button" class="seg-btn" data-lsfg-pack="0">Default</button>
+            <button type="button" class="seg-btn" data-lsfg-pack="1">4K 50%</button>
+            <button type="button" class="seg-btn" data-lsfg-pack="2">4K 25%</button>
+            <button type="button" class="seg-btn" data-lsfg-pack="3">1440p</button>
+            <button type="button" class="seg-btn" data-lsfg-pack="4">1080p</button>
+          </div>
+        </div>
+
         <div class="toggles mt-sm">
+          <label class="toggle hidden" id="fg-lsfg-blit-row"><input type="checkbox" id="cfg-lsfg4-blit-scale"><span>LSFG 4 Blit Scale</span><span class="toggle-note">scale swapchain to pack size automatically</span></label>
           <label class="toggle" id="fg-lag-row"><input type="checkbox" id="cfg-antilag"><span>Anti-Lag</span><span class="toggle-note">pace generated frames</span></label>
           <label class="toggle" id="fg-hud-row"><input type="checkbox" id="cfg-hud"><span>HUD Protection</span><span class="toggle-note" id="cfg-hud-note">keep static details stable</span></label>
           <label class="toggle" id="fg-hud-lite-row"><input type="checkbox" id="cfg-hud-lite"><span>HUD Protect Lite</span><span class="toggle-note">faster FSR 3.1 FG, skips heavy overlay checks</span></label>

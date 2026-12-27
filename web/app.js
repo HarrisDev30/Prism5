@@ -1047,6 +1047,8 @@
         : "keep static details stable";
     }
     if ($("fg-lsfg-hud-note")) $("fg-lsfg-hud-note").classList.toggle("hidden", !lsfgHudUnsupported);
+    if ($("fg-lsfg-pack-row")) $("fg-lsfg-pack-row").classList.toggle("hidden", !lsfgHudUnsupported);
+    if ($("fg-lsfg-blit-row")) $("fg-lsfg-blit-row").classList.toggle("hidden", !lsfgHudUnsupported);
     var gta = effMode !== "off" && s.title_id === "PPSA38500" &&
       (s.console_model_id === 1 || s.console_model_id === 2);
     $("fg-adaptive-row").classList.toggle("hidden", c.fg_mode !== "fsr3_fg" || !s.title_id);
@@ -1652,6 +1654,8 @@
 
     setActiveButtons("fg-mult-choices", "data-mult", c.fg_multiplier || 2);
     setActiveButtons("fg-res-choices", "data-fg-res", c.fg_res_preset || "4k");
+    setActiveButtons("lsfg4-pack-choices", "data-lsfg-pack", String(c.lsfg4_pack || 0));
+    if ($("cfg-lsfg4-blit-scale")) $("cfg-lsfg4-blit-scale").checked = !!c.lsfg4_blit_scale;
     updateFgMotionVisibility();
     $("cfg-antilag").checked = c.fg_antilag !== false && c.fg_antilag !== 0;
     $("cfg-hud").checked = c.fg_hud_protect !== false && c.fg_hud_protect !== 0;
@@ -1769,6 +1773,8 @@
       fg_mode: (!isMotionAllowed() && c.fg_mode === "motion") ? "fsr3_fg" : (c.fg_mode || "off"),
       fg_multiplier: c.fg_multiplier || 2,
       fg_res_preset: c.fg_res_preset || "4k",
+      lsfg4_pack: Number(c.lsfg4_pack || 0),
+      lsfg4_blit_scale: $("cfg-lsfg4-blit-scale") ? $("cfg-lsfg4-blit-scale").checked : false,
       fg_hud_protect: $("cfg-hud").checked,
       fg_hud_lite: $("cfg-hud-lite") ? $("cfg-hud-lite").checked : false,
       fg_antilag: $("cfg-antilag").checked,
@@ -2630,6 +2636,20 @@
       if (!btn || btn.disabled || !state.config) return;
       state.config.fg_res_preset = btn.getAttribute("data-fg-res") || "4k";
       setActiveButtons("fg-res-choices", "data-fg-res", state.config.fg_res_preset);
+      setDirty(true);
+    });
+
+    on("lsfg4-pack-choices", "click", function (e) {
+      var btn = closestAttr(e.target, "data-lsfg-pack");
+      if (!btn || btn.disabled || !state.config) return;
+      state.config.lsfg4_pack = Number(btn.getAttribute("data-lsfg-pack") || 0);
+      setActiveButtons("lsfg4-pack-choices", "data-lsfg-pack", String(state.config.lsfg4_pack));
+      setDirty(true);
+    });
+
+    on("cfg-lsfg4-blit-scale", "change", function () {
+      if (!state.config) return;
+      state.config.lsfg4_blit_scale = $("cfg-lsfg4-blit-scale").checked;
       setDirty(true);
     });
 
