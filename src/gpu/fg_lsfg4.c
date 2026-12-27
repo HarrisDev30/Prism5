@@ -18,6 +18,7 @@
 #include "core/sha256.h"
 #include "ps5vk/ps5vk_opti.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -348,24 +349,23 @@ static int lsfg_try_map_at(const OptiLsfg4MapCallbacks *ops,
                            uint64_t                     lo,
                            uint64_t                     hi,
                            void                       **va_out) {
-    static const int32_t k_flags[2] = { 0x90, 0 };
-    uint32_t             fi;
+    /* Use MAP_NO_OVERWRITE (0x90) only so we never overwrite a live VMA or
+     * thrash map/unmap outside [lo, hi). */
+    void   *va = (void *)(uintptr_t)hint;
+    int32_t rc;
 
     if (!ops || !ops->map_direct || !va_out || hi < bytes) {
         return 0;
     }
-    for (fi = 0u; fi < 2u; ++fi) {
-        void   *va = (void *)(uintptr_t)hint;
-        int32_t rc = ops->map_direct(ops->ctx, &va, bytes, 0x33, k_flags[fi], phys, align);
-        if (rc == 0 && va != NULL) {
-            const uint64_t v = (uint64_t)(uintptr_t)va;
-            if (v >= lo && v <= hi - bytes && (v & 0xffu) == 0u) {
-                *va_out = va;
-                return 1;
-            }
-            if (ops->unmap) {
-                ops->unmap(ops->ctx, va, bytes);
-            }
+    rc = ops->map_direct(ops->ctx, &va, bytes, 0x33, 0x90, phys, align);
+    if (rc == 0 && va != NULL) {
+        const uint64_t v = (uint64_t)(uintptr_t)va;
+        if (v >= lo && v <= hi - bytes && (v & 0xffu) == 0u) {
+            *va_out = va;
+            return 1;
+        }
+        if (ops->unmap) {
+            ops->unmap(ops->ctx, va, bytes);
         }
     }
     return 0;
@@ -427,9 +427,10 @@ int opti_lsfg4_map_in_range(const OptiLsfg4MapCallbacks *ops,
                 const uint64_t fine_step = (align > UINT64_C(0x200000))
                                                ? align
                                                : UINT64_C(0x200000);
-                uint64_t top_cand = (hi >= bytes) ? ((hi - bytes) & ~(align - 1u)) : 0u;
+                const uint64_t top_base = (hi >= bytes) ? ((hi - bytes) & ~(align - 1u)) : 0u;
+                uint64_t top_cand = top_base;
                 uint32_t top_tries = 0u;
-                while (top_cand >= start && top_tries < 128u) {
+                while (top_cand >= start && top_tries < 256u) {
                     void *va = NULL;
                     top_tries++;
                     if (lsfg_try_map_at(ops, top_cand, bytes, align, phys, start, hi, &va)) {
@@ -443,15 +444,17 @@ int opti_lsfg4_map_in_range(const OptiLsfg4MapCallbacks *ops,
                     top_cand -= coarse_step;
                 }
                 if (fine_step < coarse_step) {
-                    top_cand = (hi >= bytes) ? ((hi - bytes) & ~(align - 1u)) : 0u;
+                    top_cand = top_base;
                     top_tries = 0u;
-                    while (top_cand >= start && top_tries < 128u) {
+                    while (top_cand >= start && top_tries < 1024u) {
                         void *va = NULL;
-                        top_tries++;
-                        if (lsfg_try_map_at(ops, top_cand, bytes, align, phys, start, hi, &va)) {
-                            *phys_out = phys;
-                            *va_out   = va;
-                            return 0;
+                        if (((top_base - top_cand) % coarse_step) != 0u) {
+                            top_tries++;
+                            if (lsfg_try_map_at(ops, top_cand, bytes, align, phys, start, hi, &va)) {
+                                *phys_out = phys;
+                                *va_out   = va;
+                                return 0;
+                            }
                         }
                         if (top_cand < start + fine_step || top_cand < fine_step) {
                             break;
@@ -460,7 +463,7 @@ int opti_lsfg4_map_in_range(const OptiLsfg4MapCallbacks *ops,
                     }
                 }
             }
-            while (attempts < 128u) {
+            while (attempts < 512u) {
                 uint64_t hole = lsfg_find_hole(ops, hint, hi, bytes, align);
                 void    *va   = NULL;
                 if (hole == 0u) {
@@ -808,7 +811,10 @@ static int lsfg_read_file(OptiLsfg4 *s, const char *path) {
     }
     f = fopen(path, "rb");
     if (!f) {
-        return lsfg_fail(s, OPTI_LSFG4_ERR_NO_FILE, OPTI_LSFG4_DEFAULT_PATH);
+        char d[96];
+        snprintf(d, sizeof(d), "%s (errno=%d: %s)",
+                 path, errno, strerror(errno));
+        return lsfg_fail(s, OPTI_LSFG4_ERR_NO_FILE, d);
     }
     buf = (uint8_t *)malloc((size_t)OPTI_LSFG4_PACK_FILE_MAX + 1u);
     if (!buf) {

@@ -2096,6 +2096,10 @@ static int pacer_register_separate_fg_set(OptiFlipPacer       *p,
         for (;;) {
             const int32_t *starts = (try_cnt >= OPTI_FLIP_SCANOUT_COUNT) ? k_starts_6 : k_starts_4;
             const int strip_dcc = (p->game_buf0_metadata != NULL) ? 1 : 0;
+            /* Prism5 scanout buffers are uncompressed 64KB_R_X tiled; when stripping DCC
+             * metadata/dcc_control we MUST also pass category=0 (UNCOMPRESSED) instead of
+             * the game's COMPRESSED category, otherwise libSceVideoOut returns 0x8029001f. */
+            const int32_t reg_category = strip_dcc ? 0 : category;
             memset(vbufs, 0, sizeof(vbufs));
             for (k = 0; k < (int)try_cnt; ++k) {
                 /* Mirror game buffer 0 metadata & reserved fields ONLY when non-DCC;
@@ -2132,7 +2136,7 @@ static int pacer_register_separate_fg_set(OptiFlipPacer       *p,
                                  vbufs,
                                  (int32_t)try_cnt,
                                  attr_copy,
-                                 category,
+                                 reg_category,
                                  option);
                 if (last_rc != 0 && strip_dcc) {
                     const int32_t rc_strip = last_rc;
@@ -2145,7 +2149,7 @@ static int pacer_register_separate_fg_set(OptiFlipPacer       *p,
                     ad[12] = 0u;
                     memcpy(attr_cand, ad, sizeof(attr_cand));
                     rc_keep = reg_fn(handle, k_sets[k], starts[k], vbufs,
-                                     (int32_t)try_cnt, attr_cand, category, option);
+                                     (int32_t)try_cnt, attr_cand, reg_category, option);
                     last_rc = rc_keep;
 
                     /* 2) nodcc_force_22: clear DCC word (ad[12]) and set ad[8]=0x22000000u */
@@ -2157,7 +2161,7 @@ static int pacer_register_separate_fg_set(OptiFlipPacer       *p,
                         }
                         memcpy(attr_cand, ad, sizeof(attr_cand));
                         rc_f22 = reg_fn(handle, k_sets[k], starts[k], vbufs,
-                                        (int32_t)try_cnt, attr_cand, category, option);
+                                        (int32_t)try_cnt, attr_cand, reg_category, option);
                         last_rc = rc_f22;
                     }
 
@@ -2169,10 +2173,11 @@ static int pacer_register_separate_fg_set(OptiFlipPacer       *p,
                     if (last_rc != 0 && k == 0) {
                         memcpy(ad, attr80, sizeof(ad));
                         opti_core_logf((uint8_t)OPTI_LOG_WARN, "pacer",
-                                       "fg_reg strip_dcc failed: strip=0x%08x keep=0x%08x f22=0x%08x mir=0x%08x set=%d cnt=%u ad8=0x%x ad9=0x%x ad12=0x%x",
+                                       "fg_reg strip_dcc failed: strip=0x%08x keep=0x%08x f22=0x%08x mir=0x%08x set=%d cnt=%u cat=%d ad8=0x%x ad9=0x%x ad12=0x%x",
                                        (unsigned)rc_strip, (unsigned)rc_keep,
                                        (unsigned)rc_f22, (unsigned)rc_mirror,
                                        (int)k_sets[k], (unsigned)try_cnt,
+                                       (int)category,
                                        (unsigned)ad[8], (unsigned)ad[9], (unsigned)ad[12]);
                     }
                 }
