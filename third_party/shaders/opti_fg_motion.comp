@@ -31,7 +31,7 @@ layout(push_constant) uniform OptiFgPc {
     float t;          // interpolation factor: 0.5 (x2), 1/3 or 2/3 (x3)
     float mv_scale_x;
     float mv_scale_y;
-    uint  _pad;
+    uint  src_wh;     // low16: src_w, high16: src_h (0 = match out_wh)
 } pc;
 
 float l1_rgb(vec3 v) {
@@ -247,9 +247,21 @@ void main() {
         return;
     }
 
+    uint  src_w0 = pc.src_wh & 0xFFFFu;
+    uint  src_h0 = pc.src_wh >> 16u;
+    uint  src_w  = (src_w0 > 0u) ? src_w0 : out_w;
+    uint  src_h  = (src_h0 > 0u) ? src_h0 : out_h;
+    ivec2 src_hi = ivec2(int(src_w) - 1, int(src_h) - 1);
+    vec2  out_sz = vec2(float(out_w), float(out_h));
+    vec2  src_sz = vec2(float(src_w), float(src_h));
+    vec2  uv     = (vec2(o) + vec2(0.5)) / out_sz;
+    ivec2 so     = (all(bvec2(src_w == out_w, src_h == out_h)))
+                       ? o
+                       : clamp(ivec2(uv * src_sz), ivec2(0), src_hi);
+
     // Load center pixels as vec3 and immediately release px_a0/px_b0 (saves 6 VGPRs)
-    vec3  px_a0   = texelFetch(t_frame_a, o, 0).rgb;
-    vec3  px_b0   = texelFetch(t_frame_b, o, 0).rgb;
+    vec3  px_a0   = texelFetch(t_frame_a, so, 0).rgb;
+    vec3  px_b0   = texelFetch(t_frame_b, so, 0).rgb;
     vec3  px_near = (pc.t < 0.5) ? px_a0 : px_b0;
     vec3  d0_rgb  = abs(px_a0 - px_b0);
     float l1_p    = d0_rgb.r + d0_rgb.g + d0_rgb.b;
@@ -276,14 +288,11 @@ void main() {
         uint  dep_w  = (dep_w0 > 0u) ? dep_w0 : mv_w;
         uint  dep_h  = (dep_h0 > 0u) ? dep_h0 : mv_h;
 
-        ivec2 out_hi = ivec2(int(out_w) - 1, int(out_h) - 1);
         ivec2 mv_hi  = ivec2(int(mv_w) - 1, int(mv_h) - 1);
         ivec2 dep_hi = ivec2(int(dep_w) - 1, int(dep_h) - 1);
-        vec2  out_sz = vec2(float(out_w), float(out_h));
         vec2  mv_sz  = vec2(float(mv_w), float(mv_h));
         vec2  dep_sz = vec2(float(dep_w), float(dep_h));
 
-        vec2  uv    = (vec2(o) + vec2(0.5)) / out_sz;
         ivec2 dep_p = clamp(ivec2(uv * dep_sz), ivec2(0), dep_hi);
 
         // Unrolled 5-tap cross nearest-depth foreground MV dilation (zero loop CFG)
@@ -313,7 +322,7 @@ void main() {
         bool  of_cut      = false;
         if (of_mode) {
             float c_spread = 0.0;
-            vec4  of_s     = sample_mv_bilinear_of(uv, mv_sz, mv_hi, o, out_sz, out_hi,
+            vec4  of_s     = sample_mv_bilinear_of(uv, mv_sz, mv_hi, so, src_sz, src_hi,
                                                    mv_scale, pc.t, hs, c_spread);
             of_cut         = (of_s.a > 1.5);
             float of_edge  = of_cut ? 0.0 : clamp(of_s.a, 0.0, 1.0);
@@ -421,7 +430,7 @@ void main() {
             if (vis_a) {
                 ivec2 qn_a;
                 vec3  cn_a;
-                c_a = sample_a_bilinear(uv_a, out_hi, qn_a, cn_a);
+                c_a = sample_a_bilinear(uv_a, src_hi, qn_a, cn_a);
                 if (do_hud_b) {
                     vec3  b_at_a = texelFetch(t_frame_b, qn_a, 0).rgb;
                     float eps_a  = (mx3_rgb(cn_a) > 0.45 * hs) ? (0.025 * hs) : (0.012 * hs);
@@ -431,7 +440,7 @@ void main() {
             if (vis_b) {
                 ivec2 qn_b;
                 vec3  cn_b;
-                c_b = sample_b_bilinear(uv_b, out_hi, qn_b, cn_b);
+                c_b = sample_b_bilinear(uv_b, src_hi, qn_b, cn_b);
                 if (do_hud_b) {
                     vec3  a_at_b = texelFetch(t_frame_a, qn_b, 0).rgb;
                     float eps_b  = (mx3_rgb(cn_b) > 0.45 * hs) ? (0.025 * hs) : (0.012 * hs);
@@ -533,16 +542,16 @@ void main() {
                 bool  hold_still2d = false;
                 if (all(bvec4(!hold_any, !passing, mv_mag > (of_mode ? 1.12 : 2.0),
                               all(bvec2(diff_p < 0.032 * hs, self_vs_warp > 0.050 * hs))))) {
-                    ivec2 qL = ivec2(max(o.x - 3, 0), o.y);
-                    ivec2 qR = ivec2(min(o.x + 3, out_hi.x), o.y);
+                    ivec2 qL = ivec2(max(so.x - 3, 0), so.y);
+                    ivec2 qR = ivec2(min(so.x + 3, src_hi.x), so.y);
                     vec3  aL = texelFetch(t_frame_a, qL, 0).rgb;
                     bool  sL = (mx3_rgb(aL - texelFetch(t_frame_b, qL, 0).rgb) < 0.032 * hs);
                     vec3  aR = texelFetch(t_frame_a, qR, 0).rgb;
                     bool  sR = (mx3_rgb(aR - texelFetch(t_frame_b, qR, 0).rgb) < 0.032 * hs);
                     float spX = mx3_rgb(aL - aR);
                     if (all(bvec3(sL, sR, spX > 0.075 * hs))) {
-                        ivec2 qU = ivec2(o.x, max(o.y - 3, 0));
-                        ivec2 qD = ivec2(o.x, min(o.y + 3, out_hi.y));
+                        ivec2 qU = ivec2(so.x, max(so.y - 3, 0));
+                        ivec2 qD = ivec2(so.x, min(so.y + 3, src_hi.y));
                         vec3  aU = texelFetch(t_frame_a, qU, 0).rgb;
                         bool  sU = (mx3_rgb(aU - texelFetch(t_frame_b, qU, 0).rgb) < 0.032 * hs);
                         vec3  aD = texelFetch(t_frame_a, qD, 0).rgb;
@@ -551,9 +560,9 @@ void main() {
                         hold_still2d = all(bvec3(sU, sD, spY > 0.075 * hs));
                     }
                 }
-                float mv_px = abs(mv_uv.x) * out_sz.x + abs(mv_uv.y) * out_sz.y;
+                float mv_px = abs(mv_uv.x) * src_sz.x + abs(mv_uv.y) * src_sz.y;
                 if (all(bvec4(gta_fg, !hold_any, !hold_still2d, mv_px > 3.0))) {
-                    hold_any = gta_overlay(uv, o, out_hi, px_a0, px_b0, hs);
+                    hold_any = gta_overlay(uv, so, src_hi, px_a0, px_b0, hs);
                 }
                 if (any(bvec2(hold_any, hold_still2d))) {
                     blended = px_near;

@@ -181,6 +181,7 @@ typedef struct OptiConfig {
     uint8_t  fg_hud_lite;         /* 1 = lighter HUD protect (skip heavy overlay/still2d checks) */
     uint8_t  fg_antilag;          /* 1 = enable low-latency flip pacing */
     uint8_t  fg_auto_disable_oom; /* 1 = auto-disable FG first if Base PS5 VRAM is tight */
+    uint8_t  lsfg4_blit_scale;    /* 1 = opt-in GPU blit wrapper for mismatched LSFG 4 pack size */
     uint8_t  force_120hz;         /* 1 = universal HDMI 120 Hz negotiator (safe 60 Hz fallback) */
 
     /* PM4 & GPU Pipeline Controls */
@@ -265,6 +266,7 @@ static inline void opti_config_init_defaults(OptiConfig *cfg) {
     cfg->fg_hud_protect           = 1u;
     cfg->fg_antilag               = 1u;
     cfg->fg_auto_disable_oom      = 1u;
+    cfg->lsfg4_blit_scale         = 0u;
     cfg->force_120hz              = 0u;
     cfg->skip_original_upscaler   = 0u;
     cfg->gpu_timestamps_enabled   = 1u;
@@ -357,6 +359,7 @@ static inline void opti_config_clamp(OptiConfig *cfg) {
     cfg->fg_hud_protect           = cfg->fg_hud_protect ? 1u : 0u;
     cfg->fg_antilag               = cfg->fg_antilag ? 1u : 0u;
     cfg->fg_auto_disable_oom      = cfg->fg_auto_disable_oom ? 1u : 0u;
+    cfg->lsfg4_blit_scale         = cfg->lsfg4_blit_scale ? 1u : 0u;
     cfg->force_120hz              = cfg->force_120hz ? 1u : 0u;
     cfg->skip_original_upscaler   = cfg->skip_original_upscaler ? 1u : 0u;
     cfg->gpu_timestamps_enabled   = cfg->gpu_timestamps_enabled ? 1u : 0u;

@@ -2161,25 +2161,10 @@ static int pacer_register_separate_fg_set(OptiFlipPacer       *p,
                         last_rc = rc_f22;
                     }
 
-                    /* 3) mirror_dcc (last resort): keep original attr80 AND game metadata ptrs */
-                    if (last_rc != 0) {
-                        int mk;
-                        for (mk = 0; mk < (int)try_cnt; ++mk) {
-                            vbufs[mk].metadata  = p->game_buf0_metadata;
-                            vbufs[mk].reserved0 = p->game_buf0_rsv0;
-                            vbufs[mk].reserved1 = p->game_buf0_rsv1;
-                        }
-                        rc_mirror = reg_fn(handle, k_sets[k], starts[k], vbufs,
-                                           (int32_t)try_cnt, (void *)attr80, category, option);
-                        last_rc = rc_mirror;
-                        if (last_rc != 0) {
-                            for (mk = 0; mk < (int)try_cnt; ++mk) {
-                                vbufs[mk].metadata  = NULL;
-                                vbufs[mk].reserved0 = NULL;
-                                vbufs[mk].reserved1 = NULL;
-                            }
-                        }
-                    }
+                    /* Do NOT fall back to mirror_dcc (original attr80 + game DCC metadata ptrs):
+                     * Prism5 scanout buffers are uncompressed 64KB_R_X tiled; binding them to the
+                     * game's live DCC metadata causes VideoOut to decode random multi-color noise. */
+                    (void)rc_mirror;
 
                     if (last_rc != 0 && k == 0) {
                         memcpy(ad, attr80, sizeof(ad));

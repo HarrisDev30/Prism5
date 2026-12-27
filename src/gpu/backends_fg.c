@@ -1387,6 +1387,7 @@ uint32_t opti_gpu_fg_prepare_swapchain_block_ex2(void                  *fg_state
 
             opti_gpu_fg_build_motion_pc(&pc_mot, inputs, cfg, ow, oh, dw, dh,
                                         swap_hdr, sub, sub_count, 0);
+            pc_mot._pad = fg_pack_wh16(dw, dh); /* src_wh for scaled presets */
             if (use_of) {
                 opti_gpu_fg_apply_of_motion_pc(&pc_mot);
             }

@@ -226,6 +226,8 @@ static void apply_kv(OptiConfig *cfg, const char *key, const char *val) {
         cfg->gta_low_latency = b8;
     } else if (ascii_strcasecmp(key, "fg_auto_disable_oom") == 0 && parse_bool(val, &b8) == 0) {
         cfg->fg_auto_disable_oom = b8;
+    } else if (ascii_strcasecmp(key, "lsfg4_blit_scale") == 0 && parse_bool(val, &b8) == 0) {
+        cfg->lsfg4_blit_scale = b8;
     } else if (ascii_strcasecmp(key, "force_120hz") == 0 && parse_bool(val, &b8) == 0) {
         cfg->force_120hz = b8;
     } else if (ascii_strcasecmp(key, "skip_original_upscaler") == 0 && parse_bool(val, &b8) == 0) {
@@ -405,6 +407,7 @@ int opti_config_serialize_ini(const OptiConfig *cfg, char *buf, size_t buf_cap) 
                  "fg_low_latency = %u\n"
                  "gta_low_latency = %u\n"
                  "fg_auto_disable_oom = %u\n"
+                 "lsfg4_blit_scale = %u\n"
                  "force_120hz = %u\n"
                  "\n"
                  "[gpu]\n"
@@ -464,6 +467,7 @@ int opti_config_serialize_ini(const OptiConfig *cfg, char *buf, size_t buf_cap) 
                  (unsigned)cfg->fg_low_latency,
                  (unsigned)cfg->gta_low_latency,
                  (unsigned)cfg->fg_auto_disable_oom,
+                 (unsigned)cfg->lsfg4_blit_scale,
                  (unsigned)cfg->force_120hz,
                  (unsigned)cfg->skip_original_upscaler,
                  (unsigned)cfg->gpu_timestamps_enabled,

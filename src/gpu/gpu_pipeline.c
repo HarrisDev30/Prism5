@@ -2166,11 +2166,18 @@ prepare_swap_fg:
                             pack_h = (uint32_t)ph;
                         }
                         if (swap_w != pack_w || swap_h != pack_h) {
-                            char mismatch[96];
-                            snprintf(mismatch, sizeof(mismatch),
-                                     "LSFG 4 needs %ux%u swapchain (got %ux%u)",
-                                     (unsigned)pack_w, (unsigned)pack_h,
-                                     (unsigned)swap_w, (unsigned)swap_h);
+                            char mismatch[112];
+                            if (fg_cfg.lsfg4_blit_scale != 0u) {
+                                snprintf(mismatch, sizeof(mismatch),
+                                         "LSFG 4 blit wrapper (%ux%u <-> %ux%u)",
+                                         (unsigned)swap_w, (unsigned)swap_h,
+                                         (unsigned)pack_w, (unsigned)pack_h);
+                            } else {
+                                snprintf(mismatch, sizeof(mismatch),
+                                         "LSFG 4 needs %ux%u swapchain (got %ux%u)",
+                                         (unsigned)pack_w, (unsigned)pack_h,
+                                         (unsigned)swap_w, (unsigned)swap_h);
+                            }
                             set_preserved_frames_reason(pipe->last_degradation_reason,
                                                         sizeof(pipe->last_degradation_reason), mismatch);
                         }
