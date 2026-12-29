@@ -17,6 +17,7 @@
     </div>
     <div class="top-actions">
       <a class="btn btn-ghost btn-sm" id="btn-header-report" href="/api/report" download="prism5-report.json">Report (.json)</a>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-header-send-report">Send Report</button>
       <button type="button" class="btn btn-danger btn-sm" id="btn-safe-reset">Safe Reset (OFF)</button>
       <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh">Refresh</button>
     </div>
@@ -382,6 +383,7 @@
             <button type="button" class="btn btn-ghost btn-xs" id="btn-log-pause">Pause</button>
             <button type="button" class="btn btn-ghost btn-xs" id="btn-log-copy">Copy</button>
             <a class="btn btn-ghost btn-xs" href="/api/report" download="prism5-report.json">Download Report</a>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-log-send-report">Send to GitHub</button>
           </div>
         </div>
         <pre class="log-box mono" id="log-output">Open this section to load logs.</pre>

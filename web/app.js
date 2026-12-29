@@ -2,6 +2,8 @@
 /* Prism5 Browser Configurator (ES6-safe for PS5 WebKit, Mobile & Desktop) */
 (function () {
   var MAX_GRAPH_SAMPLES = 60;
+  var REPORT_RELAY_URL = "https://prism5-report-relay-delta.vercel.app/api/report";
+  var REPORT_RELAY_KEY = "prism5-relay-2026";
   var state = {
     config: null,
     configLoaded: false,
@@ -1010,6 +1012,54 @@
       state.autoDiag = null;
       state.autoDiagLoaded = true;
       updateDrsVisibility();
+    });
+  }
+
+  var reportSending = false;
+
+  function sendReportToGitHub(btn) {
+    if (reportSending) {
+      showToast("Report upload already in progress", "warn");
+      return;
+    }
+    if (!REPORT_RELAY_KEY || REPORT_RELAY_KEY === "<YOUR_RELAY_KEY>") {
+      showToast("Set REPORT_RELAY_KEY in web/app.js first", "err");
+      return;
+    }
+    reportSending = true;
+    var origText = btn ? btn.textContent : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Sending...";
+    }
+
+    apiFetch("/api/report").then(function (report) {
+      return fetch(REPORT_RELAY_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Prism5-Key": REPORT_RELAY_KEY
+        },
+        body: JSON.stringify(report)
+      });
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) {
+          throw new Error(data.error || ("HTTP " + res.status));
+        }
+        return data;
+      });
+    }).then(function (data) {
+      var label = data && data.number ? ("#" + data.number) : "issue";
+      showToast("Report sent to GitHub (" + label + ")");
+    }).catch(function (e) {
+      showToast("Send report failed: " + (e && e.message ? e.message : String(e)), "err");
+    }).finally(function () {
+      reportSending = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
     });
   }
 
@@ -2753,6 +2803,12 @@
       } else {
         showToast("Select and copy text from the log box", "warn");
       }
+    });
+    on("btn-header-send-report", "click", function () {
+      sendReportToGitHub(this);
+    });
+    on("btn-log-send-report", "click", function () {
+      sendReportToGitHub(this);
     });
   }
 
