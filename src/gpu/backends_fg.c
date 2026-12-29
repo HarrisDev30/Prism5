@@ -1590,6 +1590,13 @@ static uint32_t fg_lsfg_prepare_swapchain_block(OptiFgState           *st,
         return 0u;
     }
     if (fg_lsfg_ensure_scratch(st, pack_w, pack_h, swap_hdr) != 0) {
+        static uint8_t s_logged_scratch = 0u;
+        if (!s_logged_scratch) {
+            s_logged_scratch = 1u;
+            opti_core_logf((uint8_t)OPTI_LOG_WARN, "lsfg4",
+                           "staged bail: ensure_scratch failed (%ux%u hdr=%u dmem=%u)",
+                           pack_w, pack_h, (unsigned)swap_hdr, (unsigned)st->lsfg_has_dmem);
+        }
         return 0u;
     }
     {
@@ -1606,6 +1613,14 @@ static uint32_t fg_lsfg_prepare_swapchain_block(OptiFgState           *st,
                                        &st->marker_scratch, marker_val ? marker_val : 1u,
                                        dst_words, max_words);
         if (pre_n == 0u || pre_n >= max_words) {
+            static uint8_t s_logged_pre = 0u;
+            if (!s_logged_pre) {
+                s_logged_pre = 1u;
+                opti_core_logf((uint8_t)OPTI_LOG_WARN, "lsfg4",
+                               "staged bail: pre_blit failed (pre_n=%u max=%u blit=%u set=%llu)",
+                               pre_n, max_words, (unsigned)st->blit_ready,
+                               (unsigned long long)st->set_real_copy);
+            }
             return 0u;
         }
         off += pre_n;
@@ -1617,6 +1632,15 @@ static uint32_t fg_lsfg_prepare_swapchain_block(OptiFgState           *st,
                                        added, count,
                                        dst_words + off, max_words - off, &adds);
         if (fg_n == 0u || fg_n >= (max_words - off)) {
+            static uint8_t s_logged_fg = 0u;
+            if (!s_logged_fg) {
+                char status[160];
+                s_logged_fg = 1u;
+                opti_lsfg4_format_status(st->lsfg, status, sizeof(status));
+                opti_core_logf((uint8_t)OPTI_LOG_WARN, "lsfg4",
+                               "staged bail: emit_variant failed (fg_n=%u rem=%u) %s",
+                               fg_n, max_words - off, status);
+            }
             opti_lsfg4_abort_step(st->lsfg);
             return 0u;
         }
@@ -1629,6 +1653,13 @@ static uint32_t fg_lsfg_prepare_swapchain_block(OptiFgState           *st,
                                         mk, marker_val ? marker_val : 1u,
                                         dst_words + off, max_words - off);
         if (post_n == 0u) {
+            static uint8_t s_logged_post = 0u;
+            if (!s_logged_post) {
+                s_logged_post = 1u;
+                opti_core_logf((uint8_t)OPTI_LOG_WARN, "lsfg4",
+                               "staged bail: post_blit failed (rem=%u count=%u)",
+                               max_words - off, count);
+            }
             opti_lsfg4_abort_step(st->lsfg);
             return 0u;
         }
