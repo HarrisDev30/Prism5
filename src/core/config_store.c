@@ -121,6 +121,7 @@ static uint32_t parse_fg_mode(const char *v, uint32_t fallback) {
     if (ascii_strcasecmp(v, "fsr3_fg") == 0 || ascii_strcasecmp(v, "fsr3") == 0) return (uint32_t)OPTI_FG_FSR3;
     if (ascii_strcasecmp(v, "motion") == 0) return (uint32_t)OPTI_FG_MOTION;
     if (ascii_strcasecmp(v, "lsfg4") == 0 || ascii_strcasecmp(v, "lsfg") == 0) return (uint32_t)OPTI_FG_LSFG;
+    if (ascii_strcasecmp(v, "lsfg3") == 0) return (uint32_t)OPTI_FG_LSFG3;
     if (parse_u32(v, &n) == 0 && n < (uint32_t)OPTI_FG_COUNT) return n;
     return fallback;
 }

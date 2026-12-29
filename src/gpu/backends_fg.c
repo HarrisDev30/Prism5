@@ -2490,3 +2490,26 @@ const OptiFgBackend g_opti_fg_lsfg = {
     fg_common_pause,
     fg_common_resume
 };
+
+/* LSFG 3 (Lossless.dll 3.2.2 runtime via ported lsfg-vk C++20 bridge). */
+static uint64_t fg_lsfg3_vram(const OptiBackendInitParams *p) {
+    (void)p;
+    return (UINT64_C(64) << 20);
+}
+static int fg_lsfg3_init(void **s, const OptiBackendInitParams *p) {
+    return fg_common_init(s, p, (uint32_t)OPTI_FG_LSFG3, fg_lsfg3_vram(p));
+}
+
+const OptiFgBackend g_opti_fg_lsfg3 = {
+    (uint32_t)OPTI_FG_LSFG3,
+    "lsfg3",
+    "LSFG 3",
+    (uint32_t)OPTI_FG_MULT_X2,
+    (uint32_t)(OPTI_CAP_SUPPORTS_HDR | OPTI_CAP_BASE_PS5_SAFE),
+    fg_lsfg3_vram,
+    fg_lsfg3_init,
+    fg_common_shutdown,
+    fg_common_generate,
+    fg_common_pause,
+    fg_common_resume
+};

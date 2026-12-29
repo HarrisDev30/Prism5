@@ -116,6 +116,7 @@ void opti_fg_backend_register_builtins(void) {
     (void)opti_fg_backend_register(&g_opti_fg_fsr3);
     (void)opti_fg_backend_register(&g_opti_fg_motion);
     (void)opti_fg_backend_register(&g_opti_fg_lsfg);
+    (void)opti_fg_backend_register(&g_opti_fg_lsfg3);
 }
 
 const OptiFgBackend *opti_fg_backend_find(uint32_t mode) {

@@ -690,6 +690,7 @@ extern const OptiFgBackend g_opti_fg_off;
 extern const OptiFgBackend g_opti_fg_fsr3;
 extern const OptiFgBackend g_opti_fg_motion;
 extern const OptiFgBackend g_opti_fg_lsfg;
+extern const OptiFgBackend g_opti_fg_lsfg3;
 
 #ifdef __cplusplus
 }

@@ -122,7 +122,8 @@ typedef enum OptiFgMode {
     OPTI_FG_FSR3   = 1, /* AMD FidelityFX FSR 3.1 Optical Flow + Frame Interpolation (MIT) */
     OPTI_FG_MOTION = 2, /* Motion-vector + depth frame generator from ps5-mvfg (GPL-3.0) */
     OPTI_FG_LSFG   = 3, /* Optional LSFG 4 verified graph pack (GPL-3.0-or-later runner) */
-    OPTI_FG_COUNT  = 4
+    OPTI_FG_LSFG3  = 4, /* Runtime Lossless.dll 3.2.2 via lsfg-vk (GPL-3.0-or-later) */
+    OPTI_FG_COUNT  = 5
 } OptiFgMode;
 
 typedef enum OptiFgMultiplier {
@@ -484,6 +485,7 @@ static inline const char *opti_fg_mode_name(uint32_t mode) {
         case OPTI_FG_FSR3:   return "FSR 3.1 FG";
         case OPTI_FG_MOTION: return "MOTION";
         case OPTI_FG_LSFG:   return "LSFG 4";
+        case OPTI_FG_LSFG3:  return "LSFG 3";
         default:             return "OFF";
     }
 }
@@ -494,6 +496,7 @@ static inline const char *opti_fg_mode_id(uint32_t mode) {
         case OPTI_FG_FSR3:   return "fsr3_fg";
         case OPTI_FG_MOTION: return "motion";
         case OPTI_FG_LSFG:   return "lsfg4";
+        case OPTI_FG_LSFG3:  return "lsfg3";
         default:             return "off";
     }
 }

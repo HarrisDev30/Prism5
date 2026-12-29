@@ -196,6 +196,49 @@ for src in "${MOD_SRCS[@]}"; do
     MOD_OBJS+=("$obj")
 done
 
+# 3b. Compile optional LSFG 3.2.2 (lsfg-vk) C++20 backend + bridge
+if [ -f src/gpu/fg_lsfg3_bridge.cpp ] && [ -d third_party/lsfg-vk ] && [ -d third_party/lsfg-vk-deps ]; then
+    CXX_PS5="${LLVM_BINDIR}/clang++"
+    MOD_CXXFLAGS=(
+        --target=x86_64-sie-ps5
+        --sysroot="$SDK"
+        -isystem "$SDK/target/include"
+        -isystem "$VULKAN_INC"
+        -std=c++20 -O2 -fno-exceptions -fno-rtti
+        -march=znver2 -msse4.1 -mavx2 -mno-vzeroupper
+        -fPIC -fvisibility=hidden -fno-stack-protector -fno-plt -femulated-tls
+        -ffunction-sections -fdata-sections
+        -DORBIS_VULKAN -DOPTI_HAVE_PS5VK=1 -DOPTI_IN_MODULE=1
+        -Iinclude -Isrc/gpu -Ithird_party/lsfg-vk -Ithird_party/lsfg-vk-deps
+        -I"${DEPS}/include"
+    )
+    LSFG3_SRCS=(
+        src/gpu/fg_lsfg3_bridge.cpp
+        third_party/lsfg-vk-deps/VKLoader.cpp
+        third_party/lsfg-vk-deps/vk_mem_alloc.cpp
+        third_party/lsfg-vk/lossless_dll.cpp
+        third_party/lsfg-vk/lsfg_alpha.cpp
+        third_party/lsfg-vk/lsfg_backend.cpp
+        third_party/lsfg-vk/lsfg_beta.cpp
+        third_party/lsfg-vk/lsfg_chain.cpp
+        third_party/lsfg-vk/lsfg_common.cpp
+        third_party/lsfg-vk/lsfg_delta.cpp
+        third_party/lsfg-vk/lsfg_gamma.cpp
+        third_party/lsfg-vk/lsfg_generate.cpp
+        third_party/lsfg-vk/lsfg_mipmaps.cpp
+        third_party/lsfg-vk/lsfg_shaders.cpp
+        third_party/lsfg-vk/lsfg_translate.cpp
+        third_party/lsfg-vk/lsfg_vk.cpp
+    )
+    echo "[build_module] Compiling ${#LSFG3_SRCS[@]} C++20 LSFG3 source(s)..."
+    for src in "${LSFG3_SRCS[@]}"; do
+        slug="$(echo "${src%.cpp}" | tr '/' '_')"
+        obj="${OUT_DIR}/obj/${slug}.o"
+        "$CXX_PS5" "${MOD_CXXFLAGS[@]}" -c "$src" -o "$obj"
+        MOD_OBJS+=("$obj")
+    done
+fi
+
 # 4. Prepare working copies of libps5vk archives
 cp "${DEPS}/driver/lib/libps5vk.ps5.a"       "${OUT_DIR}/driver/libps5vk.ps5.a"
 cp "${DEPS}/driver/lib/libvk_runtime.ps5.a"  "${OUT_DIR}/driver/libvk_runtime.ps5.a"

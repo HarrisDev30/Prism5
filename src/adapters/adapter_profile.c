@@ -1472,6 +1472,9 @@ static uint32_t opti_parse_fg_mode(const char *v) {
     if (opti_strcasecmp_local(v, "lsfg4") == 0 || opti_strcasecmp_local(v, "lsfg") == 0) {
         return (uint32_t)OPTI_FG_LSFG;
     }
+    if (opti_strcasecmp_local(v, "lsfg3") == 0) {
+        return (uint32_t)OPTI_FG_LSFG3;
+    }
     return (uint32_t)OPTI_FG_OFF;
 }
 
