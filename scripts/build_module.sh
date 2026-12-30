@@ -202,6 +202,8 @@ if [ -f src/gpu/fg_lsfg3_bridge.cpp ] && [ -d third_party/lsfg-vk ] && [ -d thir
     MOD_CXXFLAGS=(
         --target=x86_64-sie-ps5
         --sysroot="$SDK"
+        -stdlib=libc++
+        -isystem "$SDK/target/include/c++/v1"
         -isystem "$SDK/target/include"
         -isystem "$VULKAN_INC"
         -std=c++20 -O2 -fno-exceptions -fno-rtti
